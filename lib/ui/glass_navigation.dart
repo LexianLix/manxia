@@ -39,6 +39,13 @@ const roomDestinations = [
     CupertinoIcons.square_grid_2x2,
     CupertinoIcons.square_grid_2x2_fill,
   ),
+  RoomDestination(6, '主页', CupertinoIcons.house, CupertinoIcons.house_fill),
+  RoomDestination(
+    7,
+    '统计',
+    CupertinoIcons.chart_bar,
+    CupertinoIcons.chart_bar_fill,
+  ),
 ];
 
 class FrostedNavigation extends StatefulWidget {
@@ -600,13 +607,13 @@ class WaterDropPainter extends CustomPainter {
   final bool dark;
   Path contour() {
     final distance = (head - tail).abs();
-    final half = 17 - press;
+    final half = 17 - press * 2;
     final path = Path()
       ..addRRect(
         RRect.fromRectAndRadius(
           Rect.fromCenter(
             center: Offset(head, centerY),
-            width: width,
+            width: width + press * 5,
             height: half * 2,
           ),
           const Radius.circular(17),
@@ -655,11 +662,11 @@ class WaterDropPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: dark ? .14 : .32),
-            color.withValues(alpha: dark ? .16 : .10),
+            Colors.white.withValues(alpha: (dark ? .18 : .40) + press * .10),
+            color.withValues(alpha: dark ? .21 : .16),
             Colors.white.withValues(alpha: dark ? .07 : .12),
           ],
-        ).createShader(Offset.zero & size),
+        ).createShader(path.getBounds()),
     );
     canvas.drawPath(
       path,

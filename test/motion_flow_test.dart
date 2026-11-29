@@ -16,6 +16,7 @@ import 'package:manxia/ui/glass_navigation.dart';
 import 'package:manxia/ui/app_shell.dart';
 import 'package:manxia/ui/collection_target.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'support/legacy_navigation.dart';
 
 void main() {
   for (final width in [390.0, 1800.0]) {
@@ -47,7 +48,10 @@ void main() {
               builder: (context) => Scaffold(
                 body: Stack(
                   children: [
-                    AppShell(library: library, web: false),
+                    AppShell(
+                      library: withLegacyNavigation(library),
+                      web: false,
+                    ),
                     Align(
                       alignment: Alignment.topRight,
                       child: TextButton(
@@ -371,7 +375,7 @@ void main() {
         await library.toggle(book);
       }
     });
-    await tester.pumpWidget(ManxiaApp(library: library));
+    await tester.pumpWidget(ManxiaApp(library: withLegacyNavigation(library)));
     await tester.pumpAndSettle();
     for (var i = 0; i < 3; i++) {
       await tester.tap(find.byTooltip('下一本'));

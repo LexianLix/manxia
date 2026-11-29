@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 
 /// A shared rhythm: direct manipulation, short feedback, then spatial travel.
 abstract final class RoomMotion {
-  static const press = Duration(milliseconds: 110);
+  static const press = Duration(milliseconds: 120);
   static const feedback = Duration(milliseconds: 180);
-  static const page = Duration(milliseconds: 340);
-  static const scene = Duration(milliseconds: 240);
+  static const page = Duration(milliseconds: 280);
+  static const scene = Duration(milliseconds: 260);
   static const arrival = Duration(milliseconds: 420);
   static const cover = Duration(milliseconds: 320);
-  static const book = Duration(milliseconds: 480);
-  static const bookReturn = Duration(milliseconds: 360);
+  static const book = Duration(milliseconds: 360);
+  static const bookReturn = Duration(milliseconds: 300);
   static const flight = Duration(milliseconds: 440);
   static const settle = SpringDescription(mass: 1, stiffness: 360, damping: 32);
   static const ease = Cubic(.22, 1, .36, 1);
@@ -103,8 +103,11 @@ class RoomPageTransitions extends PageTransitionsBuilder {
         final enter = RoomMotion.routeEnter(animation.value);
         final leave = RoomMotion.routeCovered(secondaryAnimation.value);
         return Transform.translate(
-          offset: Offset(0, 16 * (1 - t) - 4 * depth),
-          child: Opacity(opacity: enter * leave, child: child!),
+          offset: Offset(0, 20 * (1 - t) - 6 * depth),
+          child: Transform.scale(
+            scale: 1 - .022 * (1 - t) - .012 * depth,
+            child: Opacity(opacity: enter * leave, child: child!),
+          ),
         );
       },
     );
@@ -128,7 +131,7 @@ class ReaderChrome extends StatelessWidget {
       begin: MediaQuery.disableAnimationsOf(context) && visible ? 1.0 : 0.0,
       end: visible ? 1.0 : 0.0,
     ),
-    duration: RoomMotion.duration(context, RoomMotion.feedback),
+    duration: RoomMotion.duration(context, RoomMotion.scene),
     curve: RoomMotion.ease,
     child: child,
     builder: (_, t, child) => Offstage(
@@ -137,9 +140,13 @@ class ReaderChrome extends StatelessWidget {
         ignoring: !visible || t <= .5,
         child: ExcludeSemantics(
           excluding: !visible || t <= .5,
-          child: FractionalTranslation(
-            translation: Offset(0, (1 - t) * (top ? -1 : 1)),
-            child: Opacity(opacity: RoomMotion.contentOpacity(t), child: child),
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * (top ? -14 : 14)),
+            child: Transform.scale(
+              scale: .965 + .035 * t,
+              alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
+              child: Opacity(opacity: t, child: child),
+            ),
           ),
         ),
       ),

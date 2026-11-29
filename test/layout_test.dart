@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:manxia/main.dart';
 import 'package:manxia/ui/localized_text.dart';
 import 'package:manxia/data/library.dart';
+import 'support/legacy_navigation.dart';
 
 void main() {
   for (final locale in [const Locale('en'), const Locale('zh', 'TW')]) {
@@ -26,7 +27,9 @@ void main() {
         await library.setOption('textScale', 1.5);
         await library.setOption('highContrast', true);
       });
-      await tester.pumpWidget(ManxiaApp(library: library));
+      await tester.pumpWidget(
+        ManxiaApp(library: withLegacyNavigation(library)),
+      );
       await tester.pumpAndSettle();
       expect(find.text(translate('书架', locale)), findsWidgets);
       expect(tester.takeException(), isNull);
@@ -54,7 +57,9 @@ void main() {
           await library.toggle(book);
         }
       });
-      await tester.pumpWidget(ManxiaApp(library: library));
+      await tester.pumpWidget(
+        ManxiaApp(library: withLegacyNavigation(library)),
+      );
       await tester.pumpAndSettle();
       expect(find.text('演示书架'), findsNothing);
       expect(library.favorites, hasLength(7));

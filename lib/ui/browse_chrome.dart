@@ -142,10 +142,10 @@ class BrowseNavigation extends StatelessWidget {
                             GlassPerformanceScope.blurScaleOf(context) *
                             (scrolling ? .6 : 1),
                         child: MilkGlass(
-                          radius: 24,
+                          radius: height / 2,
                           role: GlassRole.floating,
                           high: highQuality,
-                          tintOpacity: dark ? .27 : .18,
+                          tintOpacity: dark ? .34 : .25,
                           shadow: true,
                           child: ClipRect(
                             child: Stack(

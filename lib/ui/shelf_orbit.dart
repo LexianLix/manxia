@@ -13,6 +13,19 @@ class ShelfOrbitPose {
     final visible = ((depth + .35) / .7).clamp(0.0, 1.0);
     opacity = period <= 4 ? .68 + .32 * visible : visible;
   }
+
+  /// The selected book faces forward. Perspective and narrowing spacing make
+  /// the neighbouring covers read as stacks, with a real end at either side.
+  ShelfOrbitPose.flow(double distance) {
+    final magnitude = distance.abs();
+    final focus = magnitude / (.65 + magnitude);
+    horizontal = distance.sign * (1.35 * focus + .13 * magnitude);
+    depth = -magnitude;
+    vertical = 9 * focus;
+    scale = 1 - .24 * focus;
+    yaw = -distance.sign * 1.25 * focus;
+    opacity = ((4.5 - magnitude) / 1.5).clamp(0.0, 1.0) * (1 - .14 * focus);
+  }
   late final double depth, horizontal, vertical, scale, yaw, opacity;
 }
 

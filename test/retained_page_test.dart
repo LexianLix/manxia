@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:manxia/data/library.dart';
 import 'package:manxia/main.dart';
+import 'support/legacy_navigation.dart';
 
 void main() {
   testWidgets(
@@ -21,7 +22,9 @@ void main() {
           await library.toggle(book);
         }
       });
-      await tester.pumpWidget(ManxiaApp(library: library));
+      await tester.pumpWidget(
+        ManxiaApp(library: withLegacyNavigation(library)),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('下一本'));
       await tester.pumpAndSettle();

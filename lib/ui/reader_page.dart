@@ -29,6 +29,52 @@ import '../data/script_source.dart';
 
 enum _ChapterEndAction { mark, next, catalog, readQueued, postpone }
 
+/// Keeps the touch target and native Slider semantics while drawing only the
+/// small lens. Dragging grows it around the same center as the seek position.
+class _ReaderSliderThumb extends SliderComponentShape {
+  const _ReaderSliderThumb({required this.reduced});
+  final bool reduced;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(24, 18);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final contact = reduced ? 0.0 : activationAnimation.value;
+    final bounds = Rect.fromCenter(
+      center: center,
+      width: 20 + 6 * contact,
+      height: 14 + 4 * contact,
+    );
+    final lens = RRect.fromRectAndRadius(bounds, const Radius.circular(10));
+    final tint = sliderTheme.activeTrackColor ?? Colors.black;
+    final color = sliderTheme.thumbColor ?? Colors.white;
+    context.canvas
+      ..drawShadow(Path()..addRRect(lens), Colors.black38, 1, false)
+      ..drawRRect(lens, Paint()..color = color)
+      ..drawRRect(
+        lens,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = tint.withValues(alpha: .48 + .22 * contact)
+          ..strokeWidth = 1,
+      );
+  }
+}
+
 class ReaderPage extends StatefulWidget {
   const ReaderPage({
     super.key,
@@ -1439,11 +1485,11 @@ class _ReaderPageState extends State<ReaderPage>
     visible: controls,
     top: !bottomTools,
     child: MilkGlass(
-      radius: 22,
+      radius: 28,
       role: GlassRole.floating,
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       high: widget.library.option<String>('quality', 'high') == 'high',
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
       child: Row(
         children: [
           IconButton(
@@ -1472,7 +1518,7 @@ class _ReaderPageState extends State<ReaderPage>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 11,
                       color: readerTheme.colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -1509,11 +1555,11 @@ class _ReaderPageState extends State<ReaderPage>
     visible: controls,
     top: false,
     child: MilkGlass(
-      radius: 22,
+      radius: 26,
       role: GlassRole.floating,
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       high: widget.library.option<String>('quality', 'high') == 'high',
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      padding: const EdgeInsets.fromLTRB(9, 0, 9, 3),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1549,34 +1595,43 @@ class _ReaderPageState extends State<ReaderPage>
               ),
             ),
           if (total > 1)
-            Slider(
-              value: (scrubPage ?? page).clamp(0, total - 1).toDouble(),
-              max: (total - 1).toDouble(),
-              divisions: total - 1,
-              label: '${(scrubPage ?? page) + 1} / $total',
-              onChangeStart: (v) {
-                chromeTimer?.cancel();
-                setState(() {
-                  scrubbing = true;
-                  scrubPage = v.round();
-                });
-              },
-              onChanged: (v) {
-                if (scrubbing) {
-                  setState(() => scrubPage = v.round());
-                } else {
-                  // Keyboard and accessibility adjustments have no drag end.
-                  seek(v.round());
-                }
-              },
-              onChangeEnd: (v) async {
-                setState(() {
-                  scrubbing = false;
-                  scrubPage = null;
-                });
-                await seek(v.round());
-                armChromeTimer();
-              },
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 4,
+                thumbShape: _ReaderSliderThumb(
+                  reduced: MediaQuery.disableAnimationsOf(context),
+                ),
+                thumbColor: readerTheme.colorScheme.surfaceContainerLowest,
+              ),
+              child: Slider(
+                value: (scrubPage ?? page).clamp(0, total - 1).toDouble(),
+                max: (total - 1).toDouble(),
+                divisions: total - 1,
+                label: '${(scrubPage ?? page) + 1} / $total',
+                onChangeStart: (v) {
+                  chromeTimer?.cancel();
+                  setState(() {
+                    scrubbing = true;
+                    scrubPage = v.round();
+                  });
+                },
+                onChanged: (v) {
+                  if (scrubbing) {
+                    setState(() => scrubPage = v.round());
+                  } else {
+                    // Keyboard and accessibility adjustments have no drag end.
+                    seek(v.round());
+                  }
+                },
+                onChangeEnd: (v) async {
+                  setState(() {
+                    scrubbing = false;
+                    scrubPage = null;
+                  });
+                  await seek(v.round());
+                  armChromeTimer();
+                },
+              ),
             ),
           if (total > 0 && lastVisiblePage >= total - 1)
             TextButton.icon(
@@ -1598,7 +1653,7 @@ class _ReaderPageState extends State<ReaderPage>
                     InkWell(
                       key: const ValueKey('reader-page-map'),
                       onTap: total > 0 ? pageMap : null,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(18),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,

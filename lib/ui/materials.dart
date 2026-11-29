@@ -117,7 +117,7 @@ class _MilkGlassState extends State<MilkGlass> {
     final chrome = widget.role == GlassRole.chrome;
     final blurScale = GlassPerformanceScope.blurScaleOf(context);
     final sigma =
-        (widget.blurSigma ?? (floating ? 7.5 : (chrome ? 18 : 22))) * blurScale;
+        (widget.blurSigma ?? (floating ? 10 : (chrome ? 16 : 20))) * blurScale;
     ui.ImageFilter filter = ui.ImageFilter.blur(
       sigmaX: high ? sigma : 0,
       sigmaY: high ? sigma : 0,
@@ -125,7 +125,7 @@ class _MilkGlassState extends State<MilkGlass> {
     if (high && !contrast && allowRefraction && shader != null) {
       final pixelRatio = MediaQuery.devicePixelRatioOf(context);
       shader!
-        ..setFloat(2, floating ? .85 : (chrome ? .45 : .30))
+        ..setFloat(2, floating ? .94 : (chrome ? .45 : .30))
         ..setFloat(3, widget.radius * pixelRatio)
         ..setFloat(4, floating ? -1 : 0)
         ..setFloat(5, floating ? sigma * pixelRatio : 0)
@@ -151,7 +151,7 @@ class _MilkGlassState extends State<MilkGlass> {
                   : widget.tintOpacity ??
                         (high
                             ? (floating
-                                  ? (dark ? .43 : .31)
+                                  ? (dark ? .45 : .37)
                                   : (chrome
                                         ? (dark ? .28 : .20)
                                         : (dark ? .38 : .30)))
@@ -159,7 +159,7 @@ class _MilkGlassState extends State<MilkGlass> {
             ),
             border: Border.all(
               color: scheme.onSurface.withValues(
-                alpha: floating ? (dark ? .19 : .11) : (dark ? .12 : .07),
+                alpha: floating ? (dark ? .25 : .14) : (dark ? .12 : .07),
               ),
               width: floating ? .8 : .6,
             ),
@@ -171,7 +171,7 @@ class _MilkGlassState extends State<MilkGlass> {
                 end: Alignment.bottomRight,
                 colors: [
                   Colors.white.withValues(
-                    alpha: floating ? (dark ? .18 : .34) : (dark ? .05 : .09),
+                    alpha: floating ? (dark ? .24 : .43) : (dark ? .05 : .09),
                   ),
                   if (floating)
                     Colors.white.withValues(alpha: dark ? .045 : .08),

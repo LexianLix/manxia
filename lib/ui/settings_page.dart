@@ -56,10 +56,14 @@ class SettingsPage extends StatelessWidget {
       width: 32,
       height: 32,
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .05),
-        borderRadius: BorderRadius.circular(10),
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(11),
       ),
-      child: Icon(icon, size: 19, color: Theme.of(context).colorScheme.primary),
+      child: Icon(
+        icon,
+        size: 18,
+        color: Theme.of(context).colorScheme.onSurface,
+      ),
     ),
     title: LocalizedText(
       title,

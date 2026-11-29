@@ -94,6 +94,6 @@ node tools/preview.mjs
 
 漫匣源码采用 [MIT 许可](LICENSE)。第三方漫画的正文、封面和元数据归对应权利人，在线章节的可用性以原站为准。
 
-视觉设计受到 Wenku8_Flutter 启发，玻璃材质和交互参考 Kototoro、AndroidLiquidGlass 与 Apple 的材质设计指南。[Wenku8_Flutter](https://github.com/mikufoxxx/Wenku8_Flutter) · [Kototoro](https://github.com/Kototoro-app/Kototoro) · [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) · [Apple 材质设计指南](https://developer.apple.com/design/human-interface-guidelines/materials)
+视觉设计受到 Wenku8_Flutter 启发，玻璃材质和交互参考 Lumi、Kototoro、AndroidLiquidGlass 与 Apple 的材质设计指南。[Wenku8_Flutter](https://github.com/mikufoxxx/Wenku8_Flutter) · [Lumi](https://github.com/huangder/Lumi_Books) · [Kototoro](https://github.com/Kototoro-app/Kototoro) · [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) · [Apple 材质设计指南](https://developer.apple.com/design/human-interface-guidelines/materials)
 
 项目使用 Flutter、Source Han Serif、由 Noto Sans SC 派生的界面字体，以及用于 Web PDF 渲染的 PDF.js。完整来源与许可见[第三方声明](NOTICE)。

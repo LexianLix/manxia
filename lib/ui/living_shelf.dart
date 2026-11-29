@@ -10,6 +10,7 @@ import '../data/comic.dart';
 import '../data/library.dart';
 import 'book_object.dart';
 import 'collection_motion.dart';
+import 'content_handoff.dart';
 import 'materials.dart';
 import 'room_motion.dart';
 import 'room_backdrop.dart';
@@ -30,6 +31,7 @@ class LivingShelf extends StatefulWidget {
     this.showOpenAction = true,
     this.showCollectionAction = true,
     this.compactOrbit = false,
+    this.fullStage = false,
   });
   final List<Comic> books;
   final Library library;
@@ -39,7 +41,7 @@ class LivingShelf extends StatefulWidget {
   final void Function(Comic, Rect)? onBookOrigin;
   final ValueChanged<Color>? onAmbientColor;
   final ValueChanged<Comic>? onContinue, onManage;
-  final bool showOpenAction, showCollectionAction, compactOrbit;
+  final bool showOpenAction, showCollectionAction, compactOrbit, fullStage;
   @override
   State<LivingShelf> createState() => _LivingShelfState();
 }
@@ -48,7 +50,7 @@ class _LivingShelfState extends State<LivingShelf>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   late final position = AnimationController.unbounded(
     vsync: this,
-    value: widget.books.length * 1000.0,
+    value: widget.fullStage ? 0 : widget.books.length * 1000.0,
   )..addListener(_detent);
   final pointer = ValueNotifier(Offset.zero);
   final bookKeys = <int, GlobalKey>{};
@@ -72,9 +74,11 @@ class _LivingShelfState extends State<LivingShelf>
   StreamSubscription<AccelerometerEvent>? tilt;
   double dragExtent = 130;
   Duration lastHaptic = Duration.zero;
+  Comic? actionBook;
   int last = -1;
-  int index(int i) =>
-      ((i % widget.books.length) + widget.books.length) % widget.books.length;
+  int index(int i) => widget.fullStage
+      ? i.clamp(0, widget.books.length - 1)
+      : ((i % widget.books.length) + widget.books.length) % widget.books.length;
   int get selected => index(position.value.round());
   bool get animate =>
       widget.library.motion && !MediaQuery.disableAnimationsOf(context);
@@ -147,20 +151,24 @@ class _LivingShelfState extends State<LivingShelf>
         pointerTo != Offset.zero) {
       aim(Offset.zero);
     }
-    if (!listEquals(
-      old.books.map((c) => c.path).toList(),
-      widget.books.map((c) => c.path).toList(),
-    )) {
-      final oldIndex =
-          ((position.value.round() % old.books.length) + old.books.length) %
-          old.books.length;
+    if (old.fullStage != widget.fullStage ||
+        !listEquals(
+          old.books.map((c) => c.path).toList(),
+          widget.books.map((c) => c.path).toList(),
+        )) {
+      final oldIndex = old.fullStage
+          ? position.value.round().clamp(0, old.books.length - 1)
+          : ((position.value.round() % old.books.length) + old.books.length) %
+                old.books.length;
       final path = old.books[oldIndex].path;
       final found = widget.books.indexWhere((c) => c.path == path);
       position.stop();
       intendedPosition = null;
+      actionBook = null;
       bookKeys.clear();
       position.value =
-          widget.books.length * 1000 + (found < 0 ? 0 : found).toDouble();
+          (widget.fullStage ? 0 : widget.books.length * 1000) +
+          (found < 0 ? 0 : found).toDouble();
     }
   }
 
@@ -225,6 +233,7 @@ class _LivingShelfState extends State<LivingShelf>
   }
 
   void snap(double target, {double? velocity}) {
+    if (widget.fullStage) target = index(target.round()).toDouble();
     final carried =
         velocity ?? (position.isAnimating ? position.velocity : 0.0);
     position.stop();
@@ -247,12 +256,19 @@ class _LivingShelfState extends State<LivingShelf>
     if (!position.isAnimating) return;
     position.stop();
     intendedPosition = null;
-    position.value = position.value.roundToDouble();
+    position.value = widget.fullStage
+        ? selected.toDouble()
+        : position.value.roundToDouble();
   }
 
   void release(double velocity) {
     if (!animate) {
       snap(position.value.roundToDouble());
+      return;
+    }
+    if (widget.fullStage) {
+      final speed = velocity.clamp(-18.0, 18.0);
+      snap((position.value + speed * .24).roundToDouble(), velocity: speed);
       return;
     }
     final glide = ShelfGlideSimulation(position.value, velocity);
@@ -264,6 +280,10 @@ class _LivingShelfState extends State<LivingShelf>
     key: const ValueKey('shelf-orbit'),
     height: switch (MediaQuery.sizeOf(context)) {
       Size(width: >= 1000) => 310,
+      Size(:final height) when widget.fullStage => (height - 444).clamp(
+        190.0,
+        400.0,
+      ),
       Size(:final height) when widget.compactOrbit => (height - 560).clamp(
         158.0,
         240.0,
@@ -285,11 +305,15 @@ class _LivingShelfState extends State<LivingShelf>
         final radius =
             math.min(box.maxWidth * (count == 2 ? .25 : .40), 310.0) * density;
         final bookWidth = math.min(
-          (box.maxWidth * .44).clamp(140.0, 190.0),
+          widget.fullStage
+              ? (box.maxWidth * .55).clamp(142.0, 245.0)
+              : (box.maxWidth * .44).clamp(140.0, 190.0),
           (box.maxHeight - 24) / 1.5,
         );
         final bookHeight = bookWidth * 1.5;
-        dragExtent = (radius * 2 * math.pi / period).clamp(90.0, 200.0);
+        dragExtent = widget.fullStage
+            ? bookWidth * .63
+            : (radius * 2 * math.pi / period).clamp(90.0, 200.0);
         return MouseRegion(
           onHover: (e) {
             if (widget.library.option<bool>('parallax', true)) {
@@ -306,13 +330,17 @@ class _LivingShelfState extends State<LivingShelf>
             onPointerDown: (_) {
               position.stop();
               intendedPosition = null;
+              if (actionBook != null) setState(() => actionBook = null);
             },
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onHorizontalDragStart: (_) {},
               onHorizontalDragUpdate: (d) {
                 if (count < 2) return;
-                position.value -= d.delta.dx / dragExtent;
+                final next = position.value - d.delta.dx / dragExtent;
+                position.value = widget.fullStage
+                    ? next.clamp(-.18, count - .82)
+                    : next;
               },
               onHorizontalDragEnd: (d) {
                 if (count > 1) release(-(d.primaryVelocity ?? 0) / dragExtent);
@@ -322,14 +350,27 @@ class _LivingShelfState extends State<LivingShelf>
               child: AnimatedBuilder(
                 animation: Listenable.merge([position, pointer, entrance]),
                 builder: (context, _) {
-                  final center = position.value.round();
-                  final slots = List.generate(
-                    math.min(7, count),
-                    (i) => center + i - math.min(7, count) ~/ 2,
-                  );
+                  final center = widget.fullStage
+                      ? selected
+                      : position.value.round();
+                  final slots = widget.fullStage
+                      ? [
+                          for (
+                            var i = math.max(0, center - 4);
+                            i <= math.min(count - 1, center + 4);
+                            i++
+                          )
+                            i,
+                        ]
+                      : List.generate(
+                          math.min(7, count),
+                          (i) => center + i - math.min(7, count) ~/ 2,
+                        );
                   final poses = {
                     for (final slot in slots)
-                      slot: ShelfOrbitPose(slot - position.value, period),
+                      slot: widget.fullStage
+                          ? ShelfOrbitPose.flow(slot - position.value)
+                          : ShelfOrbitPose(slot - position.value, period),
                   };
                   slots.sort(
                     (a, b) => poses[a]!.depth.compareTo(poses[b]!.depth),
@@ -380,10 +421,15 @@ class _LivingShelfState extends State<LivingShelf>
                               left:
                                   box.maxWidth / 2 -
                                   bookWidth / 2 +
-                                  radius * pose.horizontal +
+                                  (widget.fullStage
+                                          ? bookWidth * .66
+                                          : radius) *
+                                      pose.horizontal +
                                   pointer.value.dx * 3,
                               top:
-                                  12 +
+                                  (widget.fullStage
+                                      ? (box.maxHeight - bookHeight) / 2
+                                      : 12) +
                                   pose.vertical +
                                   pointer.value.dy * 2 +
                                   (1 - arrival) * 10,
@@ -414,7 +460,16 @@ class _LivingShelfState extends State<LivingShelf>
                                       child: Tooltip(
                                         message: item.title,
                                         child: GestureDetector(
-                                          onLongPress: widget.onManage == null
+                                          onLongPress: widget.fullStage
+                                              ? () {
+                                                  if (!focused) {
+                                                    snap(slot.toDouble());
+                                                  }
+                                                  setState(
+                                                    () => actionBook = item,
+                                                  );
+                                                }
+                                              : widget.onManage == null
                                               ? null
                                               : () => widget.onManage!(item),
                                           onTap: () {
@@ -440,7 +495,9 @@ class _LivingShelfState extends State<LivingShelf>
                                                   web: widget.web,
                                                   number: real + 1,
                                                   exposure: 1,
-                                                  flattening: .24,
+                                                  flattening: widget.fullStage
+                                                      ? .60
+                                                      : .24,
                                                   light: 0,
                                                   bookmark:
                                                       widget.library.record(
@@ -545,9 +602,10 @@ class _LivingShelfState extends State<LivingShelf>
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w600,
+                      fontFamily: widget.fullStage ? 'ArchiveSerif' : null,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -594,7 +652,31 @@ class _LivingShelfState extends State<LivingShelf>
               ],
             );
             return Column(
-              children: [title, const SizedBox(height: 6), navigation],
+              children: [
+                if (widget.fullStage)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 380),
+                    child: MilkGlass(
+                      high: false,
+                      radius: 18,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 14,
+                      ),
+                      child: SizedBox(width: double.infinity, child: title),
+                    ),
+                  )
+                else
+                  title,
+                const SizedBox(height: 6),
+                if (widget.fullStage)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 380),
+                    child: ContentHandoff(child: _stageControls(context)),
+                  )
+                else if (!widget.fullStage)
+                  navigation,
+              ],
             );
           },
         ),
@@ -668,6 +750,74 @@ class _LivingShelfState extends State<LivingShelf>
           ),
         ],
       ],
+    );
+  }
+
+  Widget _stageControls(BuildContext context) {
+    final comic = actionBook;
+    if (comic != null) {
+      final locale = Localizations.localeOf(context);
+      void run(VoidCallback action) {
+        setState(() => actionBook = null);
+        action();
+      }
+
+      final resume = widget.onContinue;
+      final manage = widget.onManage;
+      return MilkGlass(
+        key: const ValueKey('cover-actions'),
+        radius: 24,
+        role: GlassRole.floating,
+        high: widget.library.option<String>('quality', 'high') == 'high',
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                setState(() => actionBook = null),
+          },
+          child: Focus(
+            autofocus: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (resume != null && widget.library.record(comic) != null)
+                  IconButton(
+                    tooltip: translate('继续阅读', locale),
+                    icon: const Icon(Icons.play_arrow),
+                    onPressed: () => run(() => resume(comic)),
+                  ),
+                IconButton(
+                  tooltip: translate('漫画详情', locale),
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: () => run(() => openBook(comic)),
+                ),
+                if (manage != null)
+                  IconButton(
+                    tooltip: translate('分组、标签与系列', locale),
+                    icon: const Icon(Icons.folder_outlined),
+                    onPressed: () => run(() => manage(comic)),
+                  ),
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(() => actionBook = null),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    if (widget.books.length < 2) return const SizedBox(height: 48);
+    return Slider(
+      key: const ValueKey('library-slider'),
+      value: selected.toDouble(),
+      max: widget.books.length - 1,
+      divisions: widget.books.length - 1,
+      label: '${selected + 1} / ${widget.books.length}',
+      onChanged: (value) {
+        position.stop();
+        position.value = value.roundToDouble();
+      },
     );
   }
 }

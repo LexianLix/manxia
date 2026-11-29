@@ -157,7 +157,7 @@ class _CoverAtmosphereState extends State<CoverAtmosphere> {
     final image = _artwork;
     return IgnorePointer(
       child: AnimatedOpacity(
-        opacity: image == null ? 0 : (dark ? .24 : .28),
+        opacity: image == null ? 0 : (dark ? .29 : .36),
         duration: widget.motion
             ? RoomMotion.duration(context, RoomMotion.feedback)
             : Duration.zero,

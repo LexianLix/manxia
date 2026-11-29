@@ -4,6 +4,7 @@ import 'package:manxia/main.dart';
 import 'package:manxia/ui/glass_navigation.dart';
 import 'package:manxia/data/library.dart';
 import 'features_test.dart' as fixtures;
+import 'support/legacy_navigation.dart';
 
 void main() {
   for (final size in [
@@ -27,7 +28,9 @@ void main() {
           'checkedAt': DateTime.now().millisecondsSinceEpoch,
         };
       });
-      await tester.pumpWidget(ManxiaApp(library: library));
+      await tester.pumpWidget(
+        ManxiaApp(library: withLegacyNavigation(library)),
+      );
       await tester.pumpAndSettle();
       final action = find.byKey(const ValueKey('shelf-resume'));
       expect(find.byKey(const ValueKey('shelf-read')), findsNothing);

@@ -12,6 +12,7 @@ import 'package:manxia/ui/companion.dart';
 import 'package:manxia/ui/character_settings_page.dart';
 import 'package:manxia/ui/plugin_effects_page.dart';
 import 'features_test.dart' as fixtures;
+import 'support/legacy_navigation.dart';
 
 void main() {
   Future<Library> setup(WidgetTester tester, {bool role = true}) async {
@@ -44,7 +45,9 @@ void main() {
     (tester) async {
       final library = await setup(tester, role: false);
       await tester.runAsync(() => library.toggle(fixtures.comic));
-      await tester.pumpWidget(ManxiaApp(library: library));
+      await tester.pumpWidget(
+        ManxiaApp(library: withLegacyNavigation(library)),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(CompanionAvatar), findsNothing);
       final home = tester.element(find.byType(CompanionFeedback));
@@ -236,7 +239,7 @@ void main() {
       await library.setOption('language', 'en');
       await library.setOption('textScale', 1.5);
     });
-    await tester.pumpWidget(ManxiaApp(library: library));
+    await tester.pumpWidget(ManxiaApp(library: withLegacyNavigation(library)));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Organize library'));
     await tester.pumpAndSettle();

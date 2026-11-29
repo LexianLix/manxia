@@ -14,13 +14,15 @@ List<int> navigationIds(Library library) {
       raw.length >= 3 &&
       raw.length <= 6 &&
       raw.contains(0) &&
-      raw.contains(3) &&
       raw.every((id) => id is int && id >= 0 && id < roomDestinations.length) &&
       raw.toSet().length == raw.length) {
     return List<int>.from(raw);
   }
-  return [0, 1, 4, 3];
+  return [6, 0, 1, 7];
 }
+
+int defaultStartTab(Library library) =>
+    navigationIds(library).contains(6) ? 6 : 0;
 
 class PersonalizationSettings extends StatelessWidget {
   const PersonalizationSettings({
@@ -33,6 +35,7 @@ class PersonalizationSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ids = navigationIds(library);
+    final start = library.option<int>('startTab', defaultStartTab(library));
     final rawDefaults = library.options['readerDefaults'];
     final defaults = rawDefaults is Map
         ? Map<String, dynamic>.from(rawDefaults)
@@ -81,9 +84,7 @@ class PersonalizationSettings extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             title: const LocalizedText('启动后打开'),
             trailing: DropdownButton<int>(
-              value: ids.contains(library.option<int>('startTab', 0))
-                  ? library.option<int>('startTab', 0)
-                  : 0,
+              value: ids.contains(start) ? start : defaultStartTab(library),
               items: ids
                   .map(
                     (id) => DropdownMenuItem(
@@ -102,7 +103,7 @@ class PersonalizationSettings extends StatelessWidget {
             tilePadding: EdgeInsets.zero,
             title: const LocalizedText('底部入口与顺序'),
             subtitle: const LocalizedText(
-              '3–6 个入口；书架和设置常驻。拖动已选入口排序。',
+              '3–6 个入口；书架常驻。拖动已选入口排序。',
               style: TextStyle(fontSize: 11),
             ),
             children: [
@@ -126,7 +127,8 @@ class PersonalizationSettings extends StatelessWidget {
                 (d) => CheckboxListTile(
                   title: LocalizedText(d.label),
                   value: ids.contains(d.id),
-                  onChanged: [0, 3].contains(d.id)
+                  onChanged:
+                      d.id == 0 || (!ids.contains(d.id) && ids.length >= 6)
                       ? null
                       : (value) {
                           if (value == false && ids.length <= 3) return;

@@ -26,7 +26,7 @@ class _RetainedPagesState extends State<RetainedPages>
     with SingleTickerProviderStateMixin {
   late final clock = AnimationController(
     vsync: this,
-    duration: RoomMotion.feedback,
+    duration: RoomMotion.scene,
     value: 1,
   );
   late final visited = <int>{widget.index};
@@ -39,7 +39,7 @@ class _RetainedPagesState extends State<RetainedPages>
   int? dragTarget;
   double dragDistance = 0, dragFraction = 0, width = 390, direction = 1;
   final dragStarts = <int, (double, double)>{};
-  static const travel = 10.0;
+  static const travel = 16.0;
 
   (double, double) pose(int index) {
     if (dragging) {

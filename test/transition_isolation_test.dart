@@ -12,6 +12,7 @@ import 'package:manxia/ui/living_shelf.dart';
 import 'package:manxia/data/library.dart';
 import 'package:manxia/data/dm5_source.dart';
 import 'features_test.dart' as fixtures;
+import 'support/legacy_navigation.dart';
 
 Future<List<int>> pixel(
   WidgetTester tester,
@@ -126,7 +127,9 @@ void main() {
           'checkedAt': DateTime.now().millisecondsSinceEpoch,
         };
       });
-      await tester.pumpWidget(ManxiaApp(library: library));
+      await tester.pumpWidget(
+        ManxiaApp(library: withLegacyNavigation(library)),
+      );
       await tester.pumpAndSettle();
       expect(find.byTooltip('追漫日历'), findsNothing);
       expect(find.text('有更新 1'), findsOneWidget);
@@ -150,7 +153,9 @@ void main() {
         library = await fixtures.library();
         await library.setOption('startTab', 3);
       });
-      await tester.pumpWidget(ManxiaApp(library: library));
+      await tester.pumpWidget(
+        ManxiaApp(library: withLegacyNavigation(library)),
+      );
       await tester.pumpAndSettle();
       final nav = Navigator.of(tester.element(find.byType(AppShell)));
       nav.push(
@@ -266,7 +271,9 @@ void main() {
         library = await fixtures.library();
         await library.setOption('startTab', 3);
       });
-      await tester.pumpWidget(ManxiaApp(library: library));
+      await tester.pumpWidget(
+        ManxiaApp(library: withLegacyNavigation(library)),
+      );
       await tester.pumpAndSettle();
       final theme = tester.widget<MaterialApp>(find.byType(MaterialApp)).theme!;
       final source = Dm5Source();

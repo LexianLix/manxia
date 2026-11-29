@@ -18,6 +18,8 @@ import 'app_shell.dart' show ComicGrid, EmptyState, friendlyError, quiet, small;
 import 'source_browser.dart';
 import 'discovery_collection.dart';
 import 'book_link.dart';
+import 'book_object.dart';
+import 'cover_atmosphere.dart';
 import 'retained_sections.dart';
 import 'content_handoff.dart';
 import 'room_motion.dart';
@@ -170,6 +172,71 @@ class _DiscoveryPageState extends State<DiscoveryPage>
           onOpen: widget.onOpen,
           minItemWidth: 106,
         );
+
+  Widget featuredComic(Comic comic) => BookLink(
+    key: ValueKey((comic.sourceId, comic.path)),
+    comic: comic,
+    web: widget.web,
+    onOpen: widget.onOpen,
+    cover: ComicCover(comic, web: widget.web, cacheWidth: 320),
+    builder: (cover, open) => RoomCoverPanel(
+      onTap: open,
+      onLongPress: () => showDiscoveryInterest(context, widget.library, comic),
+      background: comic.cover.isEmpty
+          ? null
+          : CoverAtmosphere(
+              url: comic.cover,
+              web: widget.web,
+              coverWidth: 320,
+              motion: widget.library.motion,
+            ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(13),
+              child: SizedBox(width: 100, height: 138, child: cover),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    comic.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontFamily: 'ArchiveSerif',
+                    ),
+                  ),
+                  if (comic.author.isNotEmpty || comic.tags.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      [
+                        if (comic.author.isNotEmpty) comic.author,
+                        ...comic.tags.take(2),
+                      ].join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: small(context),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Icon(
+                    Icons.arrow_forward,
+                    size: 20,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   String get cacheKey =>
       'discovery.cache.${widget.library.option<String>('source', 'dm5')}';
@@ -585,7 +652,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 6),
           InkWell(
             key: const ValueKey('open-comic-search'),
             borderRadius: BorderRadius.circular(18),
@@ -603,8 +670,9 @@ class _DiscoveryPageState extends State<DiscoveryPage>
               decoration: BoxDecoration(
                 color: Theme.of(
                   context,
-                ).colorScheme.surfaceContainerHigh.withValues(alpha: .70),
-                borderRadius: BorderRadius.circular(18),
+                ).colorScheme.surfaceContainerLowest.withValues(alpha: .92),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Theme.of(context).dividerColor),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
               child: Row(
@@ -707,7 +775,14 @@ class _DiscoveryPageState extends State<DiscoveryPage>
                   !canPersonalize ? '从这里开始，遇见下一本' : '参考你的收藏与阅读记录',
                   () => openCollection('为你挑选', picks),
                 ),
-                preview(picks),
+                if (picks.isNotEmpty) ...[
+                  featuredComic(picks.first),
+                  if (picks.length > 1) ...[
+                    const SizedBox(height: 12),
+                    preview(picks.skip(1).take(5).toList()),
+                  ],
+                ] else
+                  preview(picks),
                 if (!canPersonalize)
                   Align(
                     alignment: Alignment.centerRight,

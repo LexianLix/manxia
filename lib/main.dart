@@ -122,7 +122,7 @@ class _ManxiaAppState extends State<ManxiaApp> {
       dynamicSchemeVariant:
           (appearance.wallpaper == null || !appearance.follow) &&
               theme['seed'] == null
-          ? DynamicSchemeVariant.monochrome
+          ? DynamicSchemeVariant.fidelity
           : DynamicSchemeVariant.tonalSpot,
       contrastLevel: library.option<bool>('highContrast', false) ? 1 : 0,
       seedColor: seed,
@@ -130,7 +130,7 @@ class _ManxiaAppState extends State<ManxiaApp> {
           (appearance.wallpaper == null || !appearance.follow) &&
               theme['seed'] == null &&
               !library.option<bool>('highContrast', false)
-          ? (dark ? const Color(0xffd3d5dd) : const Color(0xff303238))
+          ? (dark ? const Color(0xffd5caff) : const Color(0xff504878))
           : null,
       brightness: dark ? Brightness.dark : Brightness.light,
       surface: appearance.wallpaper != null && appearance.follow
@@ -156,13 +156,13 @@ class _ManxiaAppState extends State<ManxiaApp> {
       colorScheme: scheme,
       textTheme: const TextTheme(
         headlineLarge: TextStyle(
-          fontSize: 28,
+          fontSize: 32,
           fontWeight: FontWeight.w600,
           height: 1.2,
           letterSpacing: -.8,
         ),
         headlineMedium: TextStyle(
-          fontSize: 25,
+          fontSize: 26,
           fontWeight: FontWeight.w600,
           height: 1.25,
           letterSpacing: -.6,
@@ -216,6 +216,7 @@ class _ManxiaAppState extends State<ManxiaApp> {
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           foregroundColor: scheme.onSurface,
+          highlightColor: scheme.primary.withValues(alpha: .16),
           disabledForegroundColor: scheme.onSurface.withValues(alpha: .35),
         ),
       ),
@@ -245,7 +246,7 @@ class _ManxiaAppState extends State<ManxiaApp> {
         color: scheme.surface.withValues(alpha: .68),
         elevation: 0,
       ),
-      splashFactory: NoSplash.splashFactory,
+      splashFactory: InkRipple.splashFactory,
       switchTheme: SwitchThemeData(
         thumbColor: const WidgetStatePropertyAll(Colors.white),
         trackColor: WidgetStateProperty.resolveWith(
@@ -290,8 +291,11 @@ class _ManxiaAppState extends State<ManxiaApp> {
       popupMenuTheme: PopupMenuThemeData(
         color: scheme.surfaceContainerLowest.withValues(alpha: .97),
         surfaceTintColor: Colors.transparent,
-        elevation: 5,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        elevation: 3,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: .38)),
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(

@@ -268,7 +268,7 @@ class _DetailPageState extends State<DetailPage> {
               comic.title,
               style: TextStyle(
                 fontFamily: 'ArchiveSerif',
-                fontSize: compact ? 29 : 38,
+                fontSize: compact ? 30 : 42,
                 height: 1.3,
                 fontWeight: FontWeight.w700,
               ),
@@ -337,10 +337,11 @@ class _DetailPageState extends State<DetailPage> {
       final stacked =
           MediaQuery.sizeOf(context).width < 350 ||
           MediaQuery.textScalerOf(context).scale(14) > 19;
-      final coverWidth = stacked ? 128.0 : (compact ? 114.0 : 196.0);
+      final coverWidth = stacked ? 144.0 : (compact ? 126.0 : 196.0);
       return Scaffold(
         extendBody: true,
         appBar: AppBar(
+          centerTitle: false,
           flexibleSpace: const MilkGlass(
             radius: 0,
             role: GlassRole.chrome,
@@ -532,7 +533,7 @@ class _DetailPageState extends State<DetailPage> {
                         Padding(
                           padding: EdgeInsets.fromLTRB(
                             compact ? 26 : 60,
-                            compact ? 12 : 30,
+                            compact ? 20 : 34,
                             compact ? 26 : 60,
                             14,
                           ),

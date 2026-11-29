@@ -20,6 +20,7 @@ import 'package:manxia/ui/app_shell.dart';
 import 'package:manxia/ui/discovery_collection.dart';
 import 'package:manxia/ui/discovery_page.dart';
 import 'package:manxia/ui/source_browser.dart';
+import 'support/legacy_navigation.dart';
 
 class SnapshotSource extends Dm5Source {
   SnapshotSource(this.snapshot);
@@ -75,7 +76,7 @@ void main() {
     await tester.runAsync(() async {
       state = await library(values: {'demo': true});
     });
-    await tester.pumpWidget(ManxiaApp(library: state));
+    await tester.pumpWidget(ManxiaApp(library: withLegacyNavigation(state)));
     await tester.pumpAndSettle();
     expect(find.text('书架，等你放上第一本漫画'), findsOneWidget);
     expect(find.text('演示书架'), findsNothing);
@@ -256,7 +257,7 @@ void main() {
       await tester.pumpWidget(
         RepaintBoundary(
           key: key,
-          child: ManxiaApp(library: state),
+          child: ManxiaApp(library: withLegacyNavigation(state)),
         ),
       );
       await tester.pumpAndSettle();
@@ -356,7 +357,7 @@ void main() {
       await tester.pumpWidget(
         RepaintBoundary(
           key: key,
-          child: ManxiaApp(library: state),
+          child: ManxiaApp(library: withLegacyNavigation(state)),
         ),
       );
       await tester.runAsync(() async {
