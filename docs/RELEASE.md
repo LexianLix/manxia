@@ -9,7 +9,7 @@
 下载后可在 PowerShell 中检查文件哈希，并与发行页的校验文件比对：
 
 ```powershell
-Get-FileHash .\Manxia-0.5.9-arm64-v8a.apk -Algorithm SHA256
+Get-FileHash .\Manxia-0.6.0-arm64-v8a.apk -Algorithm SHA256
 ```
 
 项目签名证书 SHA-256：
