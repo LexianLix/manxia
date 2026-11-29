@@ -89,7 +89,7 @@ def main():
         adb('shell','mkdir','-p',directory)
         for path in [DATA+'/app_flutter/manxia',directory]:adb('shell','chown',f'{owner}:{owner}',path)
         adb('push',str(wallpaper),directory+'/'+key);adb('shell','chown',f'{owner}:{owner}',directory+'/'+key);adb('shell','restorecon','-R',directory)
-        values={'options':{'startTab':3,'language':'en','quality':'high','appearance':{'wallpaper':key,'seed':0xff3a6f85,'follow':False,'veil':.1,'blur':0}}}
+        values={'options':{'startTab':3,'language':'en','quality':'high','navigation':[0,1,4,3],'appearance':{'wallpaper':key,'seed':0xff3a6f85,'follow':False,'veil':.1,'blur':0}}}
         root=ET.Element('map');ET.SubElement(root,'string',name='flutter.features.v2').text=json.dumps(values)
         prefs=OUT/'synthetic-preferences.xml';prefs.write_bytes(ET.tostring(root,encoding='utf-8'))
         remote=DATA+'/shared_prefs/FlutterSharedPreferences.xml'

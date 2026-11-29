@@ -76,7 +76,7 @@ def seed_library(work):
     queued_offline = {**offline, 'id':'queued-fixture', 'comic':queued,
                       'chapter':queued_chapter}
     values = {'favorites':[comic], 'history':[event], 'offline.v1':[offline, queued_offline],
-              'features.v2':{'options':{'language':'en','startTab':0}, 'metadata':{},
+              'features.v2':{'options':{'language':'en','startTab':0,'navigation':[0,1,4,3]}, 'metadata':{},
                              'readingQueue':{'updatedAt':event['updatedAt'],
                                              'books':[comic, queued]}}}
     for name, value in values.items():

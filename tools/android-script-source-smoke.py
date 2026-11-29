@@ -32,7 +32,7 @@ def open_plugins():
     if feature is None:
         feature = ET.SubElement(preferences, 'string', name='flutter.features.v2')
     values = json.loads(feature.text or '{}')
-    values.setdefault('options', {}).update(startTab=5, language='en', quality='standard')
+    values.setdefault('options', {}).update(startTab=5, language='en', quality='standard', navigation=[0, 1, 4, 3])
     feature.text = json.dumps(values)
     fixture = nav.OUT / 'synthetic-preferences.xml'
     fixture.write_bytes(ET.tostring(preferences, encoding='utf-8'))

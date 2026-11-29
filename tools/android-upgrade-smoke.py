@@ -70,7 +70,7 @@ def main():
     values = {
         'flutter.favorites':json.dumps([comic], ensure_ascii=False),
         'flutter.history':json.dumps([record], ensure_ascii=False),
-        'flutter.features.v2':json.dumps({'metadata':{comic['path']:{'group':'升级校验组'}},'options':{'startTab':0,'language':'zh_CN'},'updates':{comic['path']:{'fingerprint':'/m123/','changed':False,'checkedAt':int(adb('shell','date','+%s').strip())*1000}},'searchHistory':['升级保留关键字']}, ensure_ascii=False),
+        'flutter.features.v2':json.dumps({'metadata':{comic['path']:{'group':'升级校验组'}},'options':{'language':'zh_CN'},'updates':{comic['path']:{'fingerprint':'/m123/','changed':False,'checkedAt':int(adb('shell','date','+%s').strip())*1000}},'searchHistory':['升级保留关键字']}, ensure_ascii=False),
     }
     for key, value in values.items():
         for node in list(root):
