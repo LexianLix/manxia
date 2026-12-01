@@ -89,11 +89,17 @@ PageRoute<void> comicResumeRoute(
           fit: StackFit.expand,
           children: [
             IgnorePointer(
+              child: Opacity(
+                opacity: BookFlightPose.phase(t, 0, .27),
+                child: ColoredBox(color: Theme.of(context).colorScheme.surface),
+              ),
+            ),
+            IgnorePointer(
               ignoring: t < .88,
               child: ExcludeSemantics(
                 excluding: t < .88,
                 child: Opacity(
-                  opacity: BookFlightPose.phase(t, .20, .76),
+                  opacity: BookFlightPose.phase(t, .30, .84),
                   child: child,
                 ),
               ),

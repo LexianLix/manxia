@@ -45,11 +45,7 @@ void main() {
     expect(scheme.surface, const Color(0xfff6f5fa));
     expect(scheme.primary, const Color(0xff504878));
     expect(find.byType(RoomHome), findsOneWidget);
-    await tester.tap(find.byTooltip('阅读目标'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('45 分钟'));
-    await tester.pumpAndSettle();
-    expect(library.option<int>('dailyReadingGoal', 30), 45);
+    expect(find.text('今日阅读'), findsNothing);
     await tester.tap(find.byTooltip('书库'));
     await tester.pumpAndSettle();
     expect(find.text('书库暂无漫画'), findsOneWidget);
@@ -91,7 +87,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final library = (await tester.runAsync(() async {
-      final model = await prepare({});
+      final model = await prepare({'shelfPresentation': 'coverflow'});
       for (final comic in model.samples.take(3)) {
         await model.toggle(comic);
       }

@@ -41,6 +41,8 @@ import 'android_reading_widget.dart';
 import 'reading_queue_page.dart';
 import 'reading_stats_page.dart';
 import 'room_home.dart';
+import 'source_browser.dart';
+import 'cabinet_shelf.dart';
 import 'materials.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -517,6 +519,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                               onReadUpdate: readUpdates,
                                             ),
                                           )
+                                        : page == 6
+                                        ? homeCatalog()
                                         : BrowseEdges(
                                             child: SingleChildScrollView(
                                               key: PageStorageKey(
@@ -542,35 +546,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                                   child: switch (page) {
                                                     0 => _shelf(compact),
                                                     2 => _history(),
-                                                    6 => RoomHome(
-                                                      library: widget.library,
-                                                      web: widget.web,
-                                                      resume: continueRecord,
-                                                      onRead: continueBook,
-                                                      onOpen: open,
-                                                      onDiscover: () =>
-                                                          navigate(1),
-                                                      onSettings: () =>
-                                                          navigate(3),
-                                                      onQueue: openQueue,
-                                                      onUpdates: showUpdates,
-                                                      onStatistics: () =>
-                                                          Navigator.of(
-                                                            context,
-                                                          ).push<void>(
-                                                            MaterialPageRoute(
-                                                              builder: (_) =>
-                                                                  ReadingStatsPage(
-                                                                    library: widget
-                                                                        .library,
-                                                                    source:
-                                                                        source,
-                                                                    web: widget
-                                                                        .web,
-                                                                  ),
-                                                            ),
-                                                          ),
-                                                    ),
                                                     _ =>
                                                       const SizedBox.shrink(),
                                                   },
@@ -696,6 +671,75 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       ),
     ),
   );
+
+  Widget homeCatalog() {
+    final sourceId = source.selectedId;
+    return BrowseEdges(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final inset = box.maxWidth > 1172
+              ? (box.maxWidth - 1100) / 2
+              : box.maxWidth < 600
+              ? 20.0
+              : 36.0;
+          return CustomScrollView(
+            key: PageStorageKey('home-catalog-$sourceId'),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  inset,
+                  12,
+                  inset,
+                  112 + MediaQuery.viewPaddingOf(context).bottom,
+                ),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          RoomHome(
+                            library: widget.library,
+                            web: widget.web,
+                            resume: continueRecord,
+                            onRead: continueBook,
+                            onOpen: open,
+                            onDiscover: () => navigate(1),
+                            onSettings: () => navigate(3),
+                            onQueue: openQueue,
+                            onUpdates: showUpdates,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 26),
+                            child: LocalizedText(
+                              '全部漫画',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SourceBrowser(
+                      key: ValueKey(sourceId),
+                      cacheNamespace: 'home.$sourceId',
+                      initialPath: sourceId == 'dm5' ? '/manhua-list/' : '/',
+                      showFilters: false,
+                      source: source,
+                      library: widget.library,
+                      web: widget.web,
+                      onOpen: open,
+                      sliver: true,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _brand() => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -1084,7 +1128,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return '${comic.title} ${comic.author}'.toLowerCase().contains(query);
     }).toList();
 
-    final coverFlow = !library.grid;
+    final layout = library.option<String>(
+      'shelfPresentation',
+      library.grid ? 'grid' : 'cabinet',
+    );
+    final coverFlow = layout == 'coverflow';
+    final grid = layout == 'grid';
     final updates = libraryBooks
         .where((comic) => library.updates[comic.path]?['changed'] == true)
         .length;
@@ -1103,10 +1152,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 popUpAnimationStyle: RoomMotion.sheet(context),
                 icon: const Icon(Icons.more_horiz),
                 itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'layout',
-                    child: LocalizedText(coverFlow ? '切换封面网格' : '切换立体书架'),
-                  ),
+                  for (final entry in const {
+                    'cabinet': '3D 书柜',
+                    'coverflow': '立体翻阅',
+                    'grid': '封面网格',
+                  }.entries)
+                    PopupMenuItem(
+                      value: entry.key,
+                      enabled: layout != entry.key,
+                      child: LocalizedText(entry.value),
+                    ),
                   const PopupMenuItem(
                     value: 'manage',
                     child: LocalizedText('整理收藏'),
@@ -1135,8 +1190,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 ],
                 onSelected: (item) {
                   switch (item) {
-                    case 'layout':
-                      library.setting('grid', coverFlow);
+                    case 'cabinet' || 'coverflow' || 'grid':
+                      library.setOption('shelfPresentation', item);
                     case 'manage':
                       manageShelf();
                     case 'queue':
@@ -1202,7 +1257,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             ),
           ],
         ),
-        if (shelfSearch || !coverFlow) ...[
+        if (shelfSearch || grid) ...[
           const SizedBox(height: 12),
           TextField(
             controller: shelfQuery,
@@ -1259,13 +1314,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   onBookOrigin: (comic, rect) =>
                       openingOrigin = (comic.path, rect),
                 )
-              : ComicGrid(
+              : grid
+              ? ComicGrid(
                   key: const ValueKey('grid-shelf'),
                   books: visible,
                   library: library,
                   web: widget.web,
                   onOpen: open,
                   onManage: showCoverActions,
+                )
+              : CabinetShelf(
+                  key: const ValueKey('cabinet-shelf'),
+                  books: visible,
+                  library: library,
+                  web: widget.web,
+                  onOpen: open,
                 ),
         ),
       ],

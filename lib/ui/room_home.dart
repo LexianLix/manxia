@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../data/comic.dart';
 import '../data/library.dart';
-import '../data/reading_journal.dart';
 import 'book_object.dart';
 import 'cover_atmosphere.dart';
 import 'localized_text.dart';
-import 'reading_stats_page.dart';
 import 'room_design.dart';
 import 'room_motion.dart';
 
@@ -21,7 +19,6 @@ class RoomHome extends StatelessWidget {
     required this.onDiscover,
     required this.onSettings,
     required this.onQueue,
-    required this.onStatistics,
     required this.onUpdates,
   });
 
@@ -29,7 +26,7 @@ class RoomHome extends StatelessWidget {
   final bool web;
   final ReadingRecord? resume;
   final ValueChanged<Comic> onRead, onOpen;
-  final VoidCallback onDiscover, onSettings, onQueue, onStatistics, onUpdates;
+  final VoidCallback onDiscover, onSettings, onQueue, onUpdates;
 
   static double progress(ReadingRecord record) => record.total <= 0
       ? 0
@@ -177,8 +174,6 @@ class RoomHome extends StatelessWidget {
             },
           ),
         ],
-        const SizedBox(height: 24),
-        _dailyGoal(context),
       ],
     );
   }
@@ -314,98 +309,6 @@ class RoomHome extends StatelessWidget {
               ],
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _dailyGoal(BuildContext context) {
-    final day = DateTime.now();
-    final today =
-        ReadingTotals(library.journal, since: day).byDay[readingDay(day)] ?? 0;
-    final goal = library.option<int>('dailyReadingGoal', 30).clamp(5, 120);
-    final fraction = (today / (goal * Duration.millisecondsPerMinute)).clamp(
-      0.0,
-      1.0,
-    );
-    final style = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerLowest,
-      borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onStatistics,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 12, 22),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: LocalizedText('今日阅读', style: style.titleMedium),
-                  ),
-                  PopupMenuButton<int>(
-                    tooltip: translate('阅读目标', Localizations.localeOf(context)),
-                    icon: const Icon(Icons.tune, size: 18),
-                    popUpAnimationStyle: RoomMotion.sheet(context),
-                    initialValue: goal,
-                    onSelected: (value) =>
-                        library.setOption('dailyReadingGoal', value),
-                    itemBuilder: (_) => [
-                      for (final minutes in [15, 30, 45, 60])
-                        PopupMenuItem(
-                          value: minutes,
-                          child: LocalizedText(
-                            '{count} 分钟',
-                            arguments: {'count': minutes},
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-              SizedBox.square(
-                dimension: 166,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    SizedBox.expand(
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(end: fraction),
-                        duration: RoomMotion.duration(context, RoomMotion.page),
-                        curve: RoomMotion.ease,
-                        builder: (_, value, _) => CircularProgressIndicator(
-                          value: value,
-                          strokeWidth: 7,
-                          strokeCap: StrokeCap.round,
-                          backgroundColor: scheme.outlineVariant,
-                          semanticsLabel: translate(
-                            '阅读目标',
-                            Localizations.localeOf(context),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          readingDuration(context, today),
-                          style: style.titleLarge,
-                        ),
-                        LocalizedText(
-                          '目标 {count} 分钟',
-                          arguments: {'count': goal},
-                          style: style.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

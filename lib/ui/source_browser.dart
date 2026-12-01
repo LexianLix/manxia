@@ -21,6 +21,8 @@ class SourceBrowser extends StatefulWidget {
     this.sliver = false,
     this.initialPath,
     this.initialBooks = const [],
+    this.showFilters = true,
+    this.cacheNamespace,
   });
   final Dm5Source source;
   final Library library;
@@ -28,6 +30,8 @@ class SourceBrowser extends StatefulWidget {
   final ValueChanged<Comic> onOpen;
   final String? initialPath;
   final List<Comic> initialBooks;
+  final bool showFilters;
+  final String? cacheNamespace;
   @override
   State<SourceBrowser> createState() => _SourceBrowserState();
 }
@@ -90,8 +94,12 @@ class _SourceBrowserState extends State<SourceBrowser>
   final List<Comic> books = [];
   String genre = '', path = '', order = '最热门', status = '全部';
   int page = 1, request = 0;
+  int duplicatePages = 0;
   bool busy = false, more = true, retryNext = false;
   String? error;
+  String cacheKey(String path) => widget.cacheNamespace == null
+      ? 'catalog.$path'
+      : 'catalog.${widget.cacheNamespace}.$path';
   @override
   void initState() {
     super.initState();
@@ -129,12 +137,13 @@ class _SourceBrowserState extends State<SourceBrowser>
       retryNext = false;
       path = selected;
       page = 1;
+      duplicatePages = 0;
       more = true;
     });
     try {
       final result = await widget.source.catalog(selected);
       await widget.library.prefs.setString(
-        'catalog.$selected',
+        cacheKey(selected),
         jsonEncode(result.books.map((c) => c.toJson()).toList()),
       );
       if (mounted && generation == request) {
@@ -150,10 +159,18 @@ class _SourceBrowserState extends State<SourceBrowser>
       if (mounted && generation == request) {
         setState(() {
           error = '$e';
-          final saved = widget.library.prefs.getString('catalog.$selected');
+          final saved = widget.library.prefs.getString(cacheKey(selected));
+          var cached = widget.initialBooks;
+          if (saved != null) {
+            try {
+              cached = Comic.decode(saved);
+            } on FormatException {
+              // Leave the initial list available when an old cache is corrupt.
+            }
+          }
           books
             ..clear()
-            ..addAll(saved == null ? widget.initialBooks : Comic.decode(saved));
+            ..addAll(cached);
           catalog = null;
         });
       }
@@ -193,7 +210,10 @@ class _SourceBrowserState extends State<SourceBrowser>
               arrival.value = 1;
             }
           }
-          more = added.isNotEmpty;
+          duplicatePages = added.isEmpty ? duplicatePages + 1 : 0;
+          more = widget.showFilters
+              ? added.isNotEmpty
+              : result.isNotEmpty && duplicatePages < 2;
           page++;
         });
       }
@@ -246,7 +266,7 @@ class _SourceBrowserState extends State<SourceBrowser>
         ),
       ],
       const SizedBox(height: 14),
-      if (catalog != null)
+      if (widget.showFilters && catalog != null)
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -280,6 +300,8 @@ class _SourceBrowserState extends State<SourceBrowser>
               )
             : const SizedBox.shrink(key: ValueKey('catalog-idle')),
       ),
+      if (!busy && error == null && catalog != null && books.isEmpty)
+        const LocalizedText('暂无漫画'),
       ContentHandoff(
         child: error != null && !retryNext
             ? Padding(
