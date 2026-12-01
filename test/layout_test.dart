@@ -74,11 +74,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(library.grid, true);
       expect(tester.takeException(), isNull);
-      if (width >= 1000) {
-        await tester.tap(find.text('偏好设置'));
-      } else {
-        await tester.tap(find.text('设置'));
-      }
+      await tester.tap(find.text('设置'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('外观与动效'));
       await tester.pumpAndSettle();

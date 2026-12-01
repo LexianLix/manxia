@@ -224,12 +224,6 @@ class SettingsSection extends StatelessWidget {
                     value: library.motion,
                     onChanged: (v) => library.setting('motion', v),
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const LocalizedText('封面网格'),
-                    value: library.grid,
-                    onChanged: (v) => library.setting('grid', v),
-                  ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const LocalizedText('语言与可读性'),
@@ -244,17 +238,6 @@ class SettingsSection extends StatelessWidget {
                           section: 'accessibility',
                           title: '语言与可读性',
                         ),
-                      ),
-                    ),
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const LocalizedText('流畅度检测'),
-                    subtitle: const LocalizedText('记录滑动与翻页时的画面耗时'),
-                    trailing: const Icon(Icons.chevron_right, size: 18),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const SmoothnessPage(),
                       ),
                     ),
                   ),
@@ -307,6 +290,17 @@ class SettingsSection extends StatelessWidget {
                     },
                   ),
                 if (section == 'updates') ...[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const LocalizedText('流畅度检测'),
+                    subtitle: const LocalizedText('记录滑动与翻页时的画面耗时'),
+                    trailing: const Icon(Icons.chevron_right, size: 18),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SmoothnessPage(),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 28),
                   const LocalizedText(
                     '漫匣 MANXIA',

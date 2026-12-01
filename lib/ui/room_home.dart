@@ -16,7 +16,6 @@ class RoomHome extends StatelessWidget {
     required this.resume,
     required this.onRead,
     required this.onOpen,
-    required this.onDiscover,
     required this.onSettings,
     required this.onQueue,
     required this.onUpdates,
@@ -26,7 +25,7 @@ class RoomHome extends StatelessWidget {
   final bool web;
   final ReadingRecord? resume;
   final ValueChanged<Comic> onRead, onOpen;
-  final VoidCallback onDiscover, onSettings, onQueue, onUpdates;
+  final VoidCallback onSettings, onQueue, onUpdates;
 
   static double progress(ReadingRecord record) => record.total <= 0
       ? 0
@@ -57,29 +56,10 @@ class RoomHome extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 22),
-        if (current != null)
-          _resumeCard(context, current)
-        else
-          RoomCoverPanel(
-            onTap: onDiscover,
-            child: Padding(
-              padding: const EdgeInsets.all(22),
-              child: Row(
-                children: [
-                  Icon(Icons.auto_stories_outlined, color: scheme.primary),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: LocalizedText(
-                      '发现漫画',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  const Icon(Icons.arrow_forward),
-                ],
-              ),
-            ),
-          ),
+        if (current != null) ...[
+          const SizedBox(height: 16),
+          _resumeCard(context, current),
+        ],
         if (updates.isNotEmpty || next != null) ...[
           const SizedBox(height: 10),
           Row(

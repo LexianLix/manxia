@@ -299,9 +299,7 @@ void main() {
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
       }
-      await tester.tap(
-        find.text(width < 1000 ? '书架' : '我的书架').hitTestable().first,
-      );
+      await tester.tap(find.text('书架').hitTestable().first);
       await tester.pumpAndSettle();
       expect(find.text('书架，等你放上第一本漫画'), findsOneWidget);
       await capture(tester, key, 'empty-shelf-${width.toInt()}');
