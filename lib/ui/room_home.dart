@@ -22,13 +22,14 @@ class RoomHome extends StatelessWidget {
     required this.onSettings,
     required this.onQueue,
     required this.onStatistics,
+    required this.onUpdates,
   });
 
   final Library library;
   final bool web;
   final ReadingRecord? resume;
   final ValueChanged<Comic> onRead, onOpen;
-  final VoidCallback onDiscover, onSettings, onQueue, onStatistics;
+  final VoidCallback onDiscover, onSettings, onQueue, onStatistics, onUpdates;
 
   static double progress(ReadingRecord record) => record.total <= 0
       ? 0
@@ -39,6 +40,13 @@ class RoomHome extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final history = library.history.take(8).toList();
     final current = resume;
+    final queue = library.readingQueue;
+    final next = current == null
+        ? queue.books.firstOrNull
+        : queue.nextAfter(current.comic);
+    final updates = library.books
+        .where((book) => library.updates[book.path]?['changed'] == true)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -75,6 +83,36 @@ class RoomHome extends StatelessWidget {
               ),
             ),
           ),
+        if (updates.isNotEmpty || next != null) ...[
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (updates.isNotEmpty)
+                Expanded(
+                  child: _panel(
+                    context,
+                    '收藏更新',
+                    updates.first.title,
+                    Icons.new_releases_outlined,
+                    onUpdates,
+                    count: updates.length,
+                  ),
+                ),
+              if (updates.isNotEmpty && next != null) const SizedBox(width: 10),
+              if (next != null)
+                Expanded(
+                  child: _panel(
+                    context,
+                    '待读下一本',
+                    next.title,
+                    Icons.playlist_play_rounded,
+                    onQueue,
+                  ),
+                ),
+            ],
+          ),
+        ],
         if (history.isNotEmpty) ...[
           const SizedBox(height: 24),
           LocalizedText('最近读过', style: Theme.of(context).textTheme.titleMedium),
@@ -145,6 +183,49 @@ class RoomHome extends StatelessWidget {
     );
   }
 
+  Widget _panel(
+    BuildContext context,
+    String title,
+    String comic,
+    IconData icon,
+    VoidCallback onPressed, {
+    int? count,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return RoomCoverPanel(
+      onTap: onPressed,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 18, color: scheme.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: LocalizedText(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (count != null) Text('$count'),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Text(
+              comic,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _resumeCard(BuildContext context, ReadingRecord record) {
     final highContrast = MediaQuery.highContrastOf(context);
     final foreground = highContrast
@@ -155,7 +236,7 @@ class RoomHome extends StatelessWidget {
       background: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xff5b387b), Color(0xff573675), Color(0xff8b4e62)],
+            colors: [Color(0xff26314b), Color(0xff172235), Color(0xff293b53)],
           ),
         ),
         child: CoverAtmosphere(
@@ -204,10 +285,20 @@ class RoomHome extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    '${(progress(record) * 100).round()}%',
-                    style: TextStyle(fontSize: 13, color: foreground),
-                  ),
+                  if (record.total > 0) ...[
+                    Text(
+                      '${record.page + 1} / ${record.total}',
+                      style: TextStyle(fontSize: 13, color: foreground),
+                    ),
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(
+                      value: progress(record),
+                      color: foreground,
+                      backgroundColor: foreground.withValues(alpha: .27),
+                      minHeight: 3,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ],
                 ],
               ),
             ),

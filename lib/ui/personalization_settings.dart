@@ -18,7 +18,7 @@ List<int> navigationIds(Library library) {
       raw.toSet().length == raw.length) {
     return List<int>.from(raw);
   }
-  return [6, 0, 1, 7];
+  return [6, 0, 1];
 }
 
 int defaultStartTab(Library library) =>

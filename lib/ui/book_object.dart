@@ -346,10 +346,15 @@ class BookObject extends StatefulWidget {
     this.transparentBody = false,
     this.onColor,
     this.animateCover = true,
+    this.readProgress,
+    this.hasUpdates = false,
+    this.downloaded = false,
   });
   final Comic comic;
   final bool web, bookmark;
   final bool animateCover;
+  final bool hasUpdates, downloaded;
+  final double? readProgress;
   final double exposure;
   final double light;
   final double opening;
@@ -546,6 +551,9 @@ class _BookObjectState extends State<BookObject> with TickerProviderStateMixin {
       binding: binding,
       bindingFrom: bindingFrom,
       bindingTo: bindingTo,
+      readProgress: widget.readProgress,
+      hasUpdates: widget.hasUpdates,
+      downloaded: widget.downloaded,
     ),
     size: const Size(200, 300),
   );
@@ -722,6 +730,9 @@ class _BookPainter extends CustomPainter {
     required this.binding,
     required this.bindingFrom,
     required this.bindingTo,
+    required this.readProgress,
+    required this.hasUpdates,
+    required this.downloaded,
   }) : super(repaint: Listenable.merge([arrival, binding]));
   final Animation<double> arrival, binding;
   final Color bindingFrom, bindingTo;
@@ -729,6 +740,8 @@ class _BookPainter extends CustomPainter {
   final double exposure, light, opening;
   final double flattening;
   final bool transparentBody;
+  final bool hasUpdates, downloaded;
+  final double? readProgress;
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
@@ -799,6 +812,18 @@ class _BookPainter extends CustomPainter {
           ..strokeWidth = .45,
       );
     }
+    final fraction = readProgress;
+    if (fraction != null && edge > 0) {
+      final progress = fraction.clamp(0.0, 1.0);
+      final right = x + spine + fw;
+      canvas.save();
+      canvas.clipPath(foreEdge);
+      canvas.drawRect(
+        Rect.fromLTWH(right, y + dy + h * (1 - progress), edge, h * progress),
+        Paint()..color = const Color(0xff315d91),
+      );
+      canvas.restore();
+    }
     canvas.save();
     canvas.translate(x, y);
     canvas.scale(spine / 23, 1);
@@ -821,6 +846,21 @@ class _BookPainter extends CustomPainter {
         ).createShader(spineRect),
     );
     canvas.drawPicture(artwork.spine);
+    if (hasUpdates || downloaded) {
+      final paint = Paint();
+      if (hasUpdates) {
+        canvas.drawRect(
+          const Rect.fromLTWH(0, 11, 23, 16),
+          paint..color = const Color(0xffd5753f),
+        );
+      }
+      if (downloaded) {
+        canvas.drawRect(
+          const Rect.fromLTWH(0, 29, 23, 13),
+          paint..color = const Color(0xff39858b),
+        );
+      }
+    }
     canvas.restore();
     canvas.save();
     canvas.translate(x + spine, y);
@@ -939,5 +979,8 @@ class _BookPainter extends CustomPainter {
       old.light != light ||
       old.opening != opening ||
       old.flattening != flattening ||
-      old.transparentBody != transparentBody;
+      old.transparentBody != transparentBody ||
+      old.readProgress != readProgress ||
+      old.hasUpdates != hasUpdates ||
+      old.downloaded != downloaded;
 }

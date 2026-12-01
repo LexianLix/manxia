@@ -66,6 +66,58 @@ Future<Library> state() async {
 }
 
 void main() {
+  testWidgets(
+    'a failed source uses its linked directory to match a chapter without rewriting the saved page',
+    (tester) async {
+      late Library library;
+      late Comic alternate;
+      final hub = await tester.runAsync(() async {
+        library = await state();
+        library.sourceProfiles.add(profile('alternative'));
+        final source = _UnavailableHub(
+          library,
+          transport: MockClient(
+            (r) async => r.url.path.startsWith('/search')
+                ? catalog('关联版漫画')
+                : http.Response(
+                    '<div class="chapters"><a href="/chapter-2/">第2话</a></div>',
+                    200,
+                    headers: {'content-type': 'text/html; charset=utf-8'},
+                  ),
+          ),
+        );
+        alternate = (await source.searchIn(
+          'alternative',
+          original.title,
+        )).single;
+        await library.linkEdition(original, alternate);
+        return source;
+      });
+      addTearDown(hub!.close);
+      await tester.pumpWidget(
+        _app(
+          DetailPage(
+            comic: original,
+            library: library,
+            source: hub,
+            web: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('detail-read')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, alternate.title));
+      await tester.pumpAndSettle();
+      expect(find.text('匹配新来源章节'), findsOneWidget);
+      expect(find.text('第2话'), findsOneWidget);
+      expect(library.record(original)?.page, 4);
+      expect(library.record(alternate), isNull);
+      await tester.pumpWidget(const SizedBox());
+      library.dispose();
+    },
+  );
+
   setUpAll(() async {
     if (Platform.environment['MANXIA_CAPTURE_DIR'] == null) return;
     await (FontLoader('ArchiveSerif')..addFont(

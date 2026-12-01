@@ -26,7 +26,7 @@ void main() {
       );
     }
   });
-  testWidgets('four default tabs keep plugins accessible from preferences', (
+  testWidgets('default tabs keep discovery and plugins accessible', (
     tester,
   ) async {
     final library = (await tester.runAsync(() => prepare({})))!;
@@ -37,7 +37,7 @@ void main() {
           .widget<BrowseNavigation>(find.byType(BrowseNavigation))
           .destinations
           .map((d) => d.id),
-      [6, 0, 1, 7],
+      [6, 0, 1],
     );
     final scheme = Theme.of(
       tester.element(find.byType(Scaffold).first),

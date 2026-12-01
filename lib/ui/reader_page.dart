@@ -1344,7 +1344,9 @@ class _ReaderPageState extends State<ReaderPage>
 
   String chapterFailureTitle = '这一章暂时无法打开';
   bool get canRecoverSource =>
-      widget.comic.sourceId != 'local' && widget.source is SourceHub;
+      widget.source is SourceHub &&
+      (widget.comic.sourceId != 'local' ||
+          widget.library.editionsOf(widget.comic).length > 1);
 
   bool recoveringSource = false;
   Future<void> recoverSource() async {
@@ -1352,23 +1354,36 @@ class _ReaderPageState extends State<ReaderPage>
     final target = pendingChapter ?? chapter;
     recoveringSource = true;
     try {
-      await showSourceRecovery(
-        context,
-        comic: widget.comic,
-        library: widget.library,
-        source: widget.source as SourceHub,
-        web: widget.web,
-        resumeFrom: target.path == chapter.path
-            ? record()
-            : ReadingRecord(
-                comic: widget.comic,
-                chapterPath: target.path,
-                chapterTitle: target.title,
-                page: 0,
-                total: 0,
-                updatedAt: DateTime.now().millisecondsSinceEpoch,
-              ),
-      );
+      final saved = target.path == chapter.path
+          ? record()
+          : ReadingRecord(
+              comic: widget.comic,
+              chapterPath: target.path,
+              chapterTitle: target.title,
+              page: 0,
+              total: 0,
+              updatedAt: DateTime.now().millisecondsSinceEpoch,
+            );
+      final source = widget.source as SourceHub;
+      if (widget.library.editionsOf(widget.comic).length > 1) {
+        await showLinkedSources(
+          context,
+          comic: widget.comic,
+          library: widget.library,
+          source: source,
+          web: widget.web,
+          resumeFrom: saved,
+        );
+      } else {
+        await showSourceRecovery(
+          context,
+          comic: widget.comic,
+          library: widget.library,
+          source: source,
+          web: widget.web,
+          resumeFrom: saved,
+        );
+      }
     } finally {
       recoveringSource = false;
     }

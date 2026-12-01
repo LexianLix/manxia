@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import '../data/comic.dart';
 import '../data/library.dart';
+import '../data/offline_library.dart';
 import 'book_object.dart';
 import 'collection_motion.dart';
 import 'content_handoff.dart';
@@ -27,6 +28,7 @@ class LivingShelf extends StatefulWidget {
     this.onBookOrigin,
     this.onAmbientColor,
     this.onContinue,
+    this.onDetails,
     this.onManage,
     this.showOpenAction = true,
     this.showCollectionAction = true,
@@ -40,7 +42,7 @@ class LivingShelf extends StatefulWidget {
   final ValueChanged<Comic>? onFocus;
   final void Function(Comic, Rect)? onBookOrigin;
   final ValueChanged<Color>? onAmbientColor;
-  final ValueChanged<Comic>? onContinue, onManage;
+  final ValueChanged<Comic>? onContinue, onDetails, onManage;
   final bool showOpenAction, showCollectionAction, compactOrbit, fullStage;
   @override
   State<LivingShelf> createState() => _LivingShelfState();
@@ -193,13 +195,13 @@ class _LivingShelfState extends State<LivingShelf>
         : null;
   }
 
-  void openBook(Comic comic) {
+  void openBook(Comic comic, {ValueChanged<Comic>? action}) {
     position.stop();
     parallax.stop();
     intendedPosition = null;
     final bounds = bookBounds();
     if (bounds != null) widget.onBookOrigin?.call(comic, bounds);
-    widget.onOpen(comic);
+    (action ?? widget.onOpen)(comic);
   }
 
   void _detent() {
@@ -293,6 +295,13 @@ class _LivingShelfState extends State<LivingShelf>
     child: LayoutBuilder(
       builder: (context, box) {
         final count = widget.books.length;
+        final downloadedPaths = {
+          if (widget.fullStage)
+            for (final entry
+                in OfflineLibrary.instance?.entries ??
+                    const <Map<String, dynamic>>[])
+              if (entry['status'] == 'complete') entry['comic']['path'],
+        };
         final period = math.min(9, count);
         final density = switch (widget.library.option<String>(
           'shelfDensity',
@@ -417,6 +426,25 @@ class _LivingShelfState extends State<LivingShelf>
                             final real = index(slot);
                             final item = widget.books[real];
                             final focused = slot == center;
+                            final record = widget.fullStage && focused
+                                ? widget.library.shelfRecord(item)
+                                : null;
+                            final hasUpdates =
+                                widget.fullStage &&
+                                widget.library.updates[item.path]?['changed'] ==
+                                    true;
+                            final downloaded = downloadedPaths.contains(
+                              item.path,
+                            );
+                            final chapterProgress =
+                                record != null && record.total > 0
+                                ? (record.page + 1) / record.total
+                                : null;
+                            final locale = Localizations.localeOf(context);
+                            final badges = [
+                              if (hasUpdates) translate('有更新', locale),
+                              if (downloaded) translate('已下载', locale),
+                            ];
                             return Positioned(
                               left:
                                   box.maxWidth / 2 -
@@ -454,6 +482,9 @@ class _LivingShelfState extends State<LivingShelf>
                                       ),
                                     child: Semantics(
                                       button: true,
+                                      value: badges.isEmpty
+                                          ? null
+                                          : badges.join(' · '),
                                       label: focused
                                           ? '查看${item.title}'
                                           : '选择${item.title}',
@@ -499,6 +530,9 @@ class _LivingShelfState extends State<LivingShelf>
                                                       ? .60
                                                       : .24,
                                                   light: 0,
+                                                  readProgress: chapterProgress,
+                                                  hasUpdates: hasUpdates,
+                                                  downloaded: downloaded,
                                                   bookmark:
                                                       widget.library.record(
                                                         item,
@@ -563,7 +597,9 @@ class _LivingShelfState extends State<LivingShelf>
   @override
   Widget build(BuildContext context) {
     final comic = widget.books[selected];
-    final record = widget.library.record(comic);
+    final record = widget.fullStage
+        ? widget.library.shelfRecord(comic)
+        : widget.library.record(comic);
     final updated = widget.library.updates[comic.path]?['changed'] == true;
     final latest =
         widget.library.updates[comic.path]?['latest'] as String? ??
@@ -574,7 +610,13 @@ class _LivingShelfState extends State<LivingShelf>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        orbit(context),
+        if (widget.fullStage && OfflineLibrary.instance != null)
+          ListenableBuilder(
+            listenable: OfflineLibrary.instance!,
+            builder: (context, _) => orbit(context),
+          )
+        else
+          orbit(context),
         LayoutBuilder(
           builder: (context, box) {
             final title = AnimatedSwitcher(
@@ -690,17 +732,15 @@ class _LivingShelfState extends State<LivingShelf>
                   child: FilledButton.icon(
                     key: const ValueKey('shelf-read'),
                     onPressed: () {
-                      if (widget.library.record(comic) != null &&
-                          widget.onContinue != null) {
-                        widget.onContinue!(comic);
+                      if (record != null && widget.onContinue != null) {
+                        openBook(comic, action: widget.onContinue);
                       } else {
                         openBook(comic);
                       }
                     },
                     icon: const Icon(Icons.menu_book_outlined, size: 17),
                     label: LocalizedText(
-                      widget.library.record(comic) != null &&
-                              widget.onContinue != null
+                      record != null && widget.onContinue != null
                           ? '继续阅读'
                           : '翻开这本漫画',
                       style: TextStyle(fontSize: 12),
@@ -779,16 +819,17 @@ class _LivingShelfState extends State<LivingShelf>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (resume != null && widget.library.record(comic) != null)
+                if (resume != null && widget.library.shelfRecord(comic) != null)
                   IconButton(
                     tooltip: translate('继续阅读', locale),
                     icon: const Icon(Icons.play_arrow),
-                    onPressed: () => run(() => resume(comic)),
+                    onPressed: () => run(() => openBook(comic, action: resume)),
                   ),
                 IconButton(
                   tooltip: translate('漫画详情', locale),
                   icon: const Icon(Icons.info_outline),
-                  onPressed: () => run(() => openBook(comic)),
+                  onPressed: () =>
+                      run(() => openBook(comic, action: widget.onDetails)),
                 ),
                 if (manage != null)
                   IconButton(

@@ -60,6 +60,25 @@ Future<void> showSourceRecovery(
   ),
 );
 
+Future<void> showLinkedSources(
+  BuildContext context, {
+  required Comic comic,
+  required Library library,
+  required SourceHub source,
+  required bool web,
+  ReadingRecord? resumeFrom,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    builder: (_) => _LinkedSourcesPage(
+      comic: comic,
+      library: library,
+      source: source,
+      web: web,
+      resumeFrom: resumeFrom,
+    ),
+  ),
+);
+
 /// User-selected lookups preserve source identities. No automatic replacement
 /// of a favorite or its reading record, and no unconfigured remote sources.
 class SourceSearchPage extends StatefulWidget {
@@ -73,6 +92,7 @@ class SourceSearchPage extends StatefulWidget {
     this.resumeFrom,
     this.onResume,
     this.searchAllOnEntry = false,
+    this.onLink,
   });
   final Comic comic;
   final Library library;
@@ -82,6 +102,7 @@ class SourceSearchPage extends StatefulWidget {
   final ReadingRecord? resumeFrom;
   final Future<void> Function(ComicDetail, Chapter)? onResume;
   final bool searchAllOnEntry;
+  final Future<void> Function(Comic)? onLink;
   @override
   State<SourceSearchPage> createState() => _SourceSearchPageState();
 }
@@ -236,6 +257,12 @@ class _SourceSearchPageState extends State<SourceSearchPage> {
       error = null;
     });
     try {
+      final link = widget.onLink;
+      if (link != null) {
+        BookLink.takeTag(context, comic);
+        await link(comic);
+        return;
+      }
       final prior = widget.resumeFrom ?? widget.library.record(widget.comic);
       if (prior != null) {
         final detail = await widget.source.detail(comic);
@@ -283,7 +310,7 @@ class _SourceSearchPageState extends State<SourceSearchPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const LocalizedText('换源查找'),
+      title: LocalizedText(widget.onLink == null ? '换源查找' : '查找关联书源'),
       actions: [
         IconButton(
           tooltip: '漫画源设置',
@@ -472,6 +499,200 @@ class _SourceSearchPageState extends State<SourceSearchPage> {
           );
         },
       ),
+    ),
+  );
+}
+
+class _LinkedSourcesPage extends StatefulWidget {
+  const _LinkedSourcesPage({
+    required this.comic,
+    required this.library,
+    required this.source,
+    required this.web,
+    this.resumeFrom,
+  });
+  final Comic comic;
+  final Library library;
+  final SourceHub source;
+  final bool web;
+  final ReadingRecord? resumeFrom;
+
+  @override
+  State<_LinkedSourcesPage> createState() => _LinkedSourcesPageState();
+}
+
+class _LinkedSourcesPageState extends State<_LinkedSourcesPage> {
+  final errors = <String, String>{};
+  String? checking;
+  String name(Comic book) =>
+      widget.source.sourceNames[book.sourceId] ??
+      (book.sourceId == 'local' ? '本地漫画' : book.sourceId);
+
+  Future<void> add() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (searchContext) => SourceSearchPage(
+        comic: widget.comic,
+        library: widget.library,
+        source: widget.source,
+        web: widget.web,
+        searchAllOnEntry: true,
+        onOpen: (_) async {},
+        onLink: (book) async {
+          final confirm = await showDialog<bool>(
+            context: searchContext,
+            builder: (dialog) => AlertDialog(
+              title: const LocalizedText('关联为同一部漫画？'),
+              content: Text(
+                '${widget.comic.title}\n${book.title} · ${name(book)}',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const LocalizedText('取消'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const LocalizedText('关联书源'),
+                ),
+              ],
+            ),
+          );
+          if (confirm != true || !searchContext.mounted) return;
+          if (book.path == widget.comic.path ||
+              !await widget.library.linkEdition(widget.comic, book)) {
+            if (searchContext.mounted) {
+              ScaffoldMessenger.of(searchContext).showSnackBar(
+                const SnackBar(content: LocalizedText('无法关联，请检查作品是否已属于其他来源组。')),
+              );
+            }
+            return;
+          }
+          if (searchContext.mounted) Navigator.pop(searchContext);
+        },
+      ),
+    ),
+  );
+
+  Future<void> open(Comic book, {bool matchCurrent = false}) async {
+    if (checking != null) return;
+    setState(() {
+      checking = book.path;
+      errors.remove(book.path);
+    });
+    try {
+      final detail = await widget.source.detail(book);
+      if (!mounted) return;
+      if (detail.chapters.isEmpty) {
+        setState(() => errors[book.path] = '暂无章节');
+        return;
+      }
+      final saved = widget.library.record(book);
+      final chapter = saved == null || matchCurrent
+          ? null
+          : detail.chapters
+                .where((chapter) => chapter.path == saved.chapterPath)
+                .firstOrNull;
+      Chapter? target = chapter;
+      final prior =
+          widget.resumeFrom ?? widget.library.record(widget.comic) ?? saved;
+      if (target == null && prior != null) {
+        final confirmed = await Navigator.of(context).push<Object>(
+          MaterialPageRoute(
+            builder: (_) => ChapterMatchPage(record: prior, detail: detail),
+          ),
+        );
+        if (!mounted || confirmed == null) return;
+        if (confirmed is Chapter) target = confirmed;
+      }
+      if (target == null) {
+        await Navigator.of(context).push(
+          comicDetailRoute(
+            context,
+            comic: detail.comic,
+            library: widget.library,
+            source: widget.source,
+            web: widget.web,
+          ),
+        );
+      } else {
+        final selected = target;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => ReaderPage(
+              comic: detail.comic,
+              chapter: selected,
+              chapters: detail.chapters,
+              initialPage: chapter == null ? 0 : saved?.page,
+              initialPosition: chapter == null ? 0 : (saved?.position ?? 0),
+              library: widget.library,
+              source: widget.source,
+              web: widget.web,
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => errors[book.path] = friendlyError(error));
+    } finally {
+      if (mounted) setState(() => checking = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const LocalizedText('关联书源')),
+    body: ListenableBuilder(
+      listenable: widget.library,
+      builder: (context, _) {
+        final books = widget.library
+            .editionsOf(widget.comic)
+            .where((book) => book.path != widget.comic.path)
+            .toList();
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
+          children: [
+            Text(
+              widget.comic.title,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            for (final book in books)
+              ListTile(
+                title: Text(book.title),
+                subtitle: errors.containsKey(book.path)
+                    ? LocalizedText(errors[book.path]!)
+                    : checking == book.path
+                    ? const LocalizedText('正在读取目录')
+                    : LocalizedText(name(book)),
+                onTap: checking == null ? () => open(book) : null,
+                leading: const Icon(Icons.menu_book_outlined),
+                trailing: PopupMenuButton<int>(
+                  enabled: checking == null,
+                  onSelected: (value) => value == 0
+                      ? open(book, matchCurrent: true)
+                      : widget.library.unlinkEdition(widget.comic, book),
+                  itemBuilder: (_) => [
+                    if (widget.resumeFrom != null ||
+                        widget.library.record(widget.comic) != null)
+                      const PopupMenuItem(
+                        value: 0,
+                        child: LocalizedText('匹配当前章节'),
+                      ),
+                    const PopupMenuItem(value: 1, child: LocalizedText('取消关联')),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton.icon(
+                onPressed: checking == null ? add : null,
+                icon: const Icon(Icons.add_link),
+                label: const LocalizedText('查找关联书源'),
+              ),
+            ),
+          ],
+        );
+      },
     ),
   );
 }

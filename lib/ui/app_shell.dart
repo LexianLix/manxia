@@ -330,11 +330,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   Future<void> continueBook(Comic comic) async {
     if (opening) return;
     updateRequest++;
-    final record = widget.library.record(comic);
+    final record = widget.library.shelfRecord(comic);
     if (record == null) return open(comic);
+    final origin = openingOrigin?.$1 == comic.path ? openingOrigin?.$2 : null;
+    openingOrigin = null;
     opening = true;
     try {
-      await openReadingRecord(record);
+      await openReadingRecord(record, cover: comic, origin: origin);
     } finally {
       opening = false;
     }
@@ -353,20 +355,32 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(openReadingRecord(record));
   }
 
-  Future<void> openReadingRecord(ReadingRecord record) async {
-    final route = MaterialPageRoute<void>(
-      builder: (_) => ReaderPage(
+  Future<void> openReadingRecord(
+    ReadingRecord record, {
+    Comic? cover,
+    Rect? origin,
+  }) async {
+    final route = comicResumeRoute(
+      context,
+      cover: cover ?? record.comic,
+      origin: origin,
+      library: widget.library,
+      web: widget.web,
+      reader: (_) => ReaderPage(
         comic: record.comic,
         chapter: Chapter(record.chapterPath, record.chapterTitle),
         library: widget.library,
         source: source,
         web: widget.web,
+        initialPage: record.page,
+        initialPosition: record.position,
       ),
     );
     continueRoute = route;
     continuingPath = record.comic.path;
     try {
       await Navigator.of(context).push<void>(route);
+      await route.completed;
     } finally {
       if (identical(route, continueRoute)) {
         continueRoute = null;
@@ -539,8 +553,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                                       onSettings: () =>
                                                           navigate(3),
                                                       onQueue: openQueue,
+                                                      onUpdates: showUpdates,
                                                       onStatistics: () =>
-                                                          navigate(7),
+                                                          Navigator.of(
+                                                            context,
+                                                          ).push<void>(
+                                                            MaterialPageRoute(
+                                                              builder: (_) =>
+                                                                  ReadingStatsPage(
+                                                                    library: widget
+                                                                        .library,
+                                                                    source:
+                                                                        source,
+                                                                    web: widget
+                                                                        .web,
+                                                                  ),
+                                                            ),
+                                                          ),
                                                     ),
                                                     _ =>
                                                       const SizedBox.shrink(),
@@ -1219,7 +1248,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   library: library,
                   web: widget.web,
                   fullStage: true,
-                  onOpen: open,
+                  onOpen: continueBook,
+                  onDetails: open,
                   onContinue: continueBook,
                   onManage: (comic) => editBook(context, library, comic),
                   showCollectionAction: false,

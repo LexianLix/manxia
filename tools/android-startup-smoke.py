@@ -48,7 +48,7 @@ def has_shelf(xml):
         labels = {node.get("content-desc") or node.get("text") for node in nodes
                   if node.get("package") == "io.manxia.manxia"}
         return (
-            {"主页", "书库", "发现", "统计"}.issubset(labels) or
+            {"主页", "书库", "发现"}.issubset(labels) or
             {"书架", "发现", "设置"}.issubset(labels)
         )
     except ET.ParseError:

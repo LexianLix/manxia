@@ -13,6 +13,7 @@ class Library extends ChangeNotifier with LibraryFeatures {
   @override
   final SharedPreferences prefs;
   MetadataBackups? backups;
+  List<({String key, List<Comic> books})>? _editionCache;
   @override
   void dispose() {
     backups?.dispose();
@@ -32,13 +33,16 @@ class Library extends ChangeNotifier with LibraryFeatures {
     Map<String, dynamic> j, {
     bool restoreOptions = false,
   }) async {
+    _editionCache = null;
     await super.restore(j, restoreOptions: restoreOptions);
+    _editionCache = null;
     demo = false;
     notifyListeners();
   }
 
   Future<void> load() async {
     loadFeatures();
+    _editionCache = null;
     if (retireSourcePlugins(options)) await persistFeatures(notify: false);
     samples = Comic.decode(await rootBundle.loadString('assets/catalog.json'));
     // Old demo preferences must never populate the user's collection.
@@ -67,15 +71,126 @@ class Library extends ChangeNotifier with LibraryFeatures {
     notifyListeners();
   }
 
-  List<Comic> get books => favorites;
-  bool contains(Comic c) => favorites.any((b) => b.path == c.path);
+  List<Comic> get books {
+    final hidden = <String>{};
+    final collected = {for (final book in favorites) book.path};
+    for (final (:books, key: _) in _editionGroups) {
+      final visible = books.where((book) => collected.contains(book.path));
+      hidden.addAll(visible.skip(1).map((book) => book.path));
+    }
+    return hidden.isEmpty
+        ? favorites
+        : favorites.where((book) => !hidden.contains(book.path)).toList();
+  }
+
+  List<({String key, List<Comic> books})> get _editionGroups =>
+      _editionCache ??= _readEditionGroups().toList();
+
+  Iterable<({String key, List<Comic> books})> _readEditionGroups() sync* {
+    for (final entry in metadata.entries) {
+      final editions = entry.value['sourceEditions'];
+      if (editions is! List) continue;
+      final books = <Comic>[];
+      for (final entry in editions.take(16)) {
+        if (entry is! Map<String, dynamic>) continue;
+        try {
+          final comic = Comic.fromJson(entry);
+          if (comic.path.isNotEmpty &&
+              !books.any((book) => book.path == comic.path)) {
+            books.add(comic);
+          }
+        } catch (_) {
+          // A malformed optional link cannot prevent opening the library.
+        }
+      }
+      if (books.length > 1) {
+        yield (key: entry.key, books: List.unmodifiable(books));
+      }
+    }
+  }
+
+  ({String key, List<Comic> books})? _editionGroup(Comic comic) =>
+      _editionGroups
+          .where((group) => group.books.any((book) => book.path == comic.path))
+          .firstOrNull;
+
+  List<Comic> editionsOf(Comic comic) => _editionGroup(comic)?.books ?? [comic];
+
+  ReadingRecord? shelfRecord(Comic comic) {
+    final group = _editionGroup(comic);
+    if (group == null) return record(comic);
+    final paths = group.books.map((book) => book.path).toSet();
+    return history
+        .where((entry) => paths.contains(entry.comic.path))
+        .firstOrNull;
+  }
+
+  Future<void> reorderShelf(List<Comic> visible) {
+    final saved = {for (final comic in favorites) comic.path: comic};
+    return reorder([
+      for (final book in visible) ...[
+        book,
+        for (final edition in editionsOf(book))
+          if (edition.path != book.path)
+            if (saved[edition.path] case final Comic sibling) sibling,
+      ],
+    ]);
+  }
+
+  Future<bool> linkEdition(Comic comic, Comic alternate) async {
+    if (comic.path == alternate.path) return false;
+    final group = _editionGroup(comic);
+    final existing = group?.books ?? [comic];
+    if (existing.any((book) => book.path == alternate.path)) return true;
+    if (editionsOf(alternate).length > 1 || existing.length >= 16) return false;
+    final key =
+        group?.key ??
+        'source-editions:${DateTime.now().microsecondsSinceEpoch}:${comic.path}';
+    await _saveEditions(key, [...existing, alternate]);
+    return true;
+  }
+
+  Future<void> unlinkEdition(Comic comic, Comic alternate) async {
+    final group = _editionGroup(comic);
+    if (group == null ||
+        !group.books.any((book) => book.path == alternate.path)) {
+      return;
+    }
+    final kept = group.books
+        .where((book) => book.path != alternate.path)
+        .toList();
+    // Retain the metadata key across an anchor change so older backups cannot
+    // restore the detached edition alongside the latest membership.
+    await _saveEditions(group.key, kept);
+  }
+
+  Future<void> _saveEditions(String key, List<Comic> books) async {
+    final previous = metadata[key]?['updatedAt'] as int? ?? 0;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    metadata[key] = {
+      'sourceEditions': books.map((book) => book.toJson()).toList(),
+      'updatedAt': now > previous ? now : previous + 1,
+    };
+    _editionCache = null;
+    await persistFeatures();
+  }
+
+  bool contains(Comic c) {
+    final paths = editionsOf(c).map((book) => book.path).toSet();
+    return favorites.any((book) => paths.contains(book.path));
+  }
+
   ReadingRecord? record(Comic c) =>
       history.where((h) => h.comic.path == c.path).firstOrNull;
   Future<void> toggle(Comic c) async {
     final added = !contains(c);
-    if (contains(c)) {
-      tombstones['book:${c.path}'] = DateTime.now().millisecondsSinceEpoch;
-      favorites.removeWhere((b) => b.path == c.path);
+    if (!added) {
+      final paths = editionsOf(c).map((book) => book.path).toSet();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      for (final book in favorites.where((book) => paths.contains(book.path))) {
+        tombstones['book:${book.path}'] = now;
+      }
+      favorites.removeWhere((book) => paths.contains(book.path));
     } else {
       final now = DateTime.now().millisecondsSinceEpoch;
       favoriteTimes[c.path] = now > (tombstones['book:${c.path}'] ?? -1)

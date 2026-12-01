@@ -126,7 +126,7 @@ class _LibraryManagerState extends State<LibraryManager> {
     listenable: widget.library,
     builder: (c, _) {
       final library = widget.library;
-      final books = library.favorites
+      final books = library.books
           .where(
             (b) =>
                 b.title.contains(query) &&
@@ -153,7 +153,7 @@ class _LibraryManagerState extends State<LibraryManager> {
             PopupMenuButton<String>(
               tooltip: '书架排序',
               onSelected: (sort) {
-                final list = [...library.favorites];
+                final list = [...library.books];
                 switch (sort) {
                   case '书名':
                     list.sort((a, b) => a.title.compareTo(b.title));
@@ -173,7 +173,7 @@ class _LibraryManagerState extends State<LibraryManager> {
                               ),
                     );
                 }
-                library.reorder(list);
+                library.reorderShelf(list);
               },
               itemBuilder: (_) => ['书名', '最近阅读', '最近更新']
                   .map((s) => PopupMenuItem(value: s, child: LocalizedText(s)))
@@ -286,7 +286,7 @@ class _LibraryManagerState extends State<LibraryManager> {
                         );
                         if (ok == true) {
                           for (final b in [
-                            ...library.favorites,
+                            ...library.books,
                           ].where((b) => selection.contains(b.path))) {
                             await library.toggle(b);
                           }
@@ -355,10 +355,10 @@ class _LibraryManagerState extends State<LibraryManager> {
     itemCount: books.length,
     onReorderItem: (oldIndex, newIndex) {
       if (query.isNotEmpty || group != '全部' || status != '全部') return;
-      final list = [...library.favorites];
+      final list = [...library.books];
       final item = list.removeAt(oldIndex);
       list.insert(newIndex, item);
-      library.reorder(list);
+      library.reorderShelf(list);
     },
     itemBuilder: (c, i) {
       final b = books[i];

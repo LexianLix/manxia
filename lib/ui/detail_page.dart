@@ -72,6 +72,10 @@ class _DetailPageState extends State<DetailPage> {
     if (findingSource || widget.source is! SourceHub) return;
     findingSource = true;
     try {
+      if (widget.library.editionsOf(widget.comic).length > 1) {
+        await manageSources();
+        return;
+      }
       await showSourceRecovery(
         context,
         comic: widget.comic,
@@ -82,6 +86,19 @@ class _DetailPageState extends State<DetailPage> {
     } finally {
       findingSource = false;
     }
+  }
+
+  Future<void> manageSources() async {
+    final source = widget.source;
+    if (source is! SourceHub) return;
+    await showLinkedSources(
+      context,
+      comic: widget.comic,
+      library: widget.library,
+      source: source,
+      web: widget.web,
+    );
+    if (mounted) setState(() {});
   }
 
   final coverKey = GlobalKey();
@@ -234,9 +251,13 @@ class _DetailPageState extends State<DetailPage> {
       }
 
       final ready = snapshot.connectionState == ConnectionState.done;
-      final canRead = history != null || mainChapters.isNotEmpty;
+      final linked = widget.library.editionsOf(comic).length > 1;
+      final canRead =
+          mainChapters.isNotEmpty ||
+          (history != null &&
+              !(ready && linked && (snapshot.hasError || noCopyright)));
       final canChangeSource =
-          comic.sourceId != 'local' && widget.source is SourceHub;
+          widget.source is SourceHub && (comic.sourceId != 'local' || linked);
       final stateLabel = !ready
           ? '正在读取目录'
           : noCopyright
@@ -255,7 +276,7 @@ class _DetailPageState extends State<DetailPage> {
           : !ready
           ? '正在读取目录'
           : canChangeSource
-          ? '换源查找'
+          ? (linked ? '关联书源' : '换源查找')
           : noCopyright
           ? '书源没有版权'
           : '重新加载';
@@ -379,6 +400,11 @@ class _DetailPageState extends State<DetailPage> {
                   value: 'review',
                   child: LocalizedText('我的评分与短评'),
                 ),
+                if (widget.source is SourceHub)
+                  const PopupMenuItem(
+                    value: 'editions',
+                    child: LocalizedText('关联书源'),
+                  ),
                 if (comic.sourceId != 'local')
                   const PopupMenuItem(
                     value: 'original',
@@ -395,6 +421,8 @@ class _DetailPageState extends State<DetailPage> {
                 if (!mounted || !context.mounted) return;
                 if (value == 'positions') {
                   await restorePosition();
+                } else if (value == 'editions') {
+                  await manageSources();
                 } else if (value == 'queue') {
                   await widget.library.setQueued(
                     comic,
@@ -668,7 +696,14 @@ class _DetailPageState extends State<DetailPage> {
                                               Icons.travel_explore,
                                               size: 16,
                                             ),
-                                            label: const LocalizedText('换源查找'),
+                                            label: LocalizedText(
+                                              widget.library
+                                                          .editionsOf(comic)
+                                                          .length >
+                                                      1
+                                                  ? '关联书源'
+                                                  : '换源查找',
+                                            ),
                                           ),
                                       ],
                                     ),
