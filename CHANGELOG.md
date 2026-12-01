@@ -2,7 +2,7 @@
 
 版本号与 `pubspec.yaml` 保持一致。可安装 APK、签名信息及校验文件见 [GitHub Releases](https://github.com/LexianLix/manxia/releases)。
 
-## 未发行
+## [0.6.1] - 2026-12-01
 
 ### 改进
 
