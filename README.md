@@ -14,19 +14,23 @@
 </p>
 
 <p align="center">
+  <a href="README_EN.md">English</a> ·
   <a href="https://github.com/LexianLix/manxia/releases/latest"><strong>下载 Android 安装包</strong></a> ·
   <a href="docs/USER_GUIDE.md">使用指南</a> ·
   <a href="docs/PLUGINS.md">插件开发</a> ·
-  <a href="CHANGELOG.md">更新日志</a>
+  <a href="CHANGELOG.md">更新日志</a> ·
+  <a href="https://myhexu.xyz/">作者主页</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/home.png" width="256" alt="主页显示继续阅读、收藏更新、待读及漫画目录" />
+  <img src="docs/images/home.png" width="224" alt="主页显示继续阅读、收藏更新、待读及漫画目录" />
   &nbsp;
-  <img src="docs/images/shelf.png" width="256" alt="可滚动浏览并拖动排序的 3D 书脊书架" />
+  <img src="docs/images/shelf.png" width="224" alt="可滚动浏览并拖动排序的 3D 书脊书架" />
+  &nbsp;
+  <img src="docs/images/book-motion.gif" width="224" alt="实体单行本立体翻阅与书架过渡动效" />
 </p>
 
-<p align="center"><sub>v0.6.2 的主页与书库，截自手机尺寸的 Web 预览，使用测试收藏与目录。</sub></p>
+<p align="center"><sub>主页续读 · 可拖动排序的 3D 书脊书架 · 实体单行本过渡动效预览</sub></p>
 
 ## 阅读与整理
 
@@ -98,3 +102,8 @@ node tools/preview.mjs
 视觉设计受到 Wenku8_Flutter 启发，玻璃材质和交互参考 Lumi、Kototoro、AndroidLiquidGlass 与 Apple 的材质设计指南。[Wenku8_Flutter](https://github.com/mikufoxxx/Wenku8_Flutter) · [Lumi](https://github.com/huangder/Lumi_Books) · [Kototoro](https://github.com/Kototoro-app/Kototoro) · [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) · [Apple 材质设计指南](https://developer.apple.com/design/human-interface-guidelines/materials)
 
 项目使用 Flutter、Source Han Serif、由 Noto Sans SC 派生的界面字体，以及用于 Web PDF 渲染的 PDF.js。完整来源与许可见[第三方声明](NOTICE)。
+
+---
+
+**[Lexian](https://myhexu.xyz/) 的其他独立作品**：
+[Ondune 音潋](https://github.com/LexianLix/ondune) · [Manxia 漫匣](https://github.com/LexianLix/manxia) · [Asteria](https://github.com/LexianLix/asteria) · [Echora 聆汐](https://github.com/LexianLix/echora)
