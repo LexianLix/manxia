@@ -75,6 +75,8 @@ String translate(
 
 const english = <String, String>{
   '翻开看看': 'Open issue',
+  '切章提示': 'Chapter switch notice',
+  '默认显示切章提示': 'Show chapter switch notice by default',
   '长按清空阅读统计': 'Hold to clear stats',
   '近 28 天阅读节律': '28-day reading rhythm',
   '翻到这一页': 'Jump to page',
@@ -733,6 +735,8 @@ const english = <String, String>{
 };
 const traditional = <String, String>{
   '翻开看看': '翻開看看',
+  '切章提示': '切章提示',
+  '默认显示切章提示': '預設顯示切章提示',
   '长按清空阅读统计': '長按清空閱讀統計',
   '近 28 天阅读节律': '近 28 天閱讀節律',
   '翻到这一页': '翻到這一頁',

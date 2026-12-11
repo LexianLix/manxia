@@ -3,6 +3,7 @@ import '../data/library.dart';
 import '../data/plugin.dart';
 import 'glass_navigation.dart';
 import 'localized_text.dart';
+import 'manxia_motion_kit.dart';
 import 'preference_choice.dart';
 
 List<int> navigationIds(Library library) {
@@ -175,6 +176,12 @@ class PersonalizationSettings extends StatelessWidget {
             title: const LocalizedText('默认启用双击局部放大'),
             value: defaults['doubleTapZoom'] == true,
             onChanged: (v) => reader('doubleTapZoom', v),
+          ),
+          ManxiaOpticsSwitchTile(
+            contentPadding: EdgeInsets.zero,
+            title: const LocalizedText('默认显示切章提示'),
+            value: defaults['showChapterSwitchToast'] == true,
+            onChanged: (v) => reader('showChapterSwitchToast', v),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:manxia/data/library.dart';
+import 'package:manxia/data/reading_profile.dart';
 import 'package:manxia/ui/manxia_motion_kit.dart';
 
 Widget _zhApp(Widget home) => MaterialApp(
@@ -170,5 +173,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('14 / 38'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('showChapterSwitchToast defaults to false and survives ReadingProfile.clean', () async {
+    SharedPreferences.setMockInitialValues({});
+    final library = Library(await SharedPreferences.getInstance());
+    await library.load();
+    expect(library.defaultReaderOptions()['showChapterSwitchToast'], isFalse);
+    expect(
+      ReadingProfile.clean({'showChapterSwitchToast': true})['showChapterSwitchToast'],
+      isTrue,
+    );
+    library.dispose();
   });
 }

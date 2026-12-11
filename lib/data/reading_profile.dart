@@ -45,6 +45,7 @@ class ReadingProfile {
     'tapZones',
     'doubleTapZoom',
     'continuousStrip',
+    'showChapterSwitchToast',
   };
   static const ranges = <String, (double, double)>{
     'brightness': (.15, 1),

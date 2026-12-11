@@ -31,6 +31,7 @@ const readingOptionLabels = <String, String>{
   'tapZones': '分区点击翻页',
   'doubleTapZoom': '双击局部放大',
   'continuousStrip': '条漫连续跨章',
+  'showChapterSwitchToast': '切章提示',
   'leftTapWidth': '左侧点击区域',
   'rightTapWidth': '右侧点击区域',
 };

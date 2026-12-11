@@ -577,22 +577,24 @@ class _ReaderPageState extends State<ReaderPage>
       preload();
       prepareOffline();
       final prior = value.previous;
-      if (prior != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 3),
-            content: LocalizedText(
+      if (prior != null && options['showChapterSwitchToast'] == true) {
+        showIsland(
+          ManxiaIslandNotice(
+            icon: Icons.auto_stories_rounded,
+            title: translate(
               '已进入 {chapter}',
+              Localizations.localeOf(context),
               arguments: {'chapter': value.chapter.title},
             ),
-            action: SnackBarAction(
-              label: translate('返回上一章', Localizations.localeOf(context)),
-              onPressed: () => changeChapter(
+            actionLabel: '返回上一章',
+            onAction: () {
+              setState(() => islandNotice = null);
+              changeChapter(
                 prior.chapter,
                 at: prior.page,
                 offset: prior.position,
-              ),
-            ),
+              );
+            },
           ),
         );
       }
@@ -2515,6 +2517,7 @@ class _ReaderPageState extends State<ReaderPage>
                       toggle('分区点击翻页', 'tapZones'),
                       toggle('双击局部放大', 'doubleTapZoom'),
                       toggle('条漫连续跨章', 'continuousStrip'),
+                      toggle('切章提示', 'showChapterSwitchToast'),
                       DropdownButtonFormField<String>(
                         initialValue: options['hand'] as String? ?? 'auto',
                         isExpanded: true,

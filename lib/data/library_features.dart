@@ -119,6 +119,7 @@ mixin LibraryFeatures on ChangeNotifier {
     'tapZones': true,
     'doubleTapZoom': false,
     'continuousStrip': false,
+    'showChapterSwitchToast': false,
     'smartOfflineChapters': 0,
     'hand': 'auto',
     'leftTapWidth': .24,
