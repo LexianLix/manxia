@@ -74,6 +74,12 @@ String translate(
 }
 
 const english = <String, String>{
+  '翻开看看': 'Open issue',
+  '长按清空阅读统计': 'Hold to clear stats',
+  '近 28 天阅读节律': '28-day reading rhythm',
+  '翻到这一页': 'Jump to page',
+  '移除足迹': 'Remove',
+  '{count} 章': '{count} chapters',
   '请分享动漫屋、Mangabz 或咚漫的漫画详情链接。':
       'Share a comic details link from DM5, Mangabz, or Dongman.',
   '{count} 册收藏': '{count} collected',
@@ -466,6 +472,11 @@ const english = <String, String>{
   '查看漫画  ↗': 'View comic  ↗',
   '开始阅读': 'Read',
   '继续阅读': 'Continue',
+  '继续 {chapter} · 第 {page} 页': 'Continue {chapter} · Page {page}',
+  '阅读下一话 · {chapter}': 'Read next · {chapter}',
+  '重读 {chapter}': 'Reread {chapter}',
+  '已调整书架顺序': 'Shelf order updated',
+  '{series} · {count} 本': '{series} · {count} books',
   '加入收藏': 'Add to library',
   '已在书架': 'In your library',
   '移除收藏': 'Remove from library',
@@ -721,6 +732,12 @@ const english = <String, String>{
   '8 秒': '8 seconds',
 };
 const traditional = <String, String>{
+  '翻开看看': '翻開看看',
+  '长按清空阅读统计': '長按清空閱讀統計',
+  '近 28 天阅读节律': '近 28 天閱讀節律',
+  '翻到这一页': '翻到這一頁',
+  '移除足迹': '移除足跡',
+  '{count} 章': '{count} 章',
   '请分享动漫屋、Mangabz 或咚漫的漫画详情链接。': '請分享動漫屋、Mangabz 或咚漫的漫畫詳情連結。',
   '{count} 册收藏': '{count} 冊收藏',
   ...featureTraditional,
@@ -1069,6 +1086,11 @@ const traditional = <String, String>{
   '整理书架': '整理書架',
   '开始阅读': '開始閱讀',
   '继续阅读': '繼續閱讀',
+  '继续 {chapter} · 第 {page} 页': '繼續 {chapter} · 第 {page} 頁',
+  '阅读下一话 · {chapter}': '閱讀下一話 · {chapter}',
+  '重读 {chapter}': '重讀 {chapter}',
+  '已调整书架顺序': '已調整書架順序',
+  '{series} · {count} 本': '{series} · {count} 本',
   '加入收藏': '加入收藏',
   '移除收藏': '移除收藏',
   '取消': '取消',

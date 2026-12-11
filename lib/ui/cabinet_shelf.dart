@@ -6,8 +6,12 @@ import '../data/comic.dart';
 import '../data/library.dart';
 import 'book_link.dart';
 import 'comic_image.dart';
+import 'localized_text.dart';
+import 'room_motion.dart';
 
-class CabinetShelf extends StatelessWidget {
+typedef _DropSlot = ({int row, int gap});
+
+class CabinetShelf extends StatefulWidget {
   const CabinetShelf({
     super.key,
     required this.books,
@@ -23,88 +27,304 @@ class CabinetShelf extends StatelessWidget {
   final double width;
   final ValueChanged<Comic> onOpen;
 
+  @override
+  State<CabinetShelf> createState() => _CabinetShelfState();
+}
+
+class _CabinetShelfState extends State<CabinetShelf>
+    with SingleTickerProviderStateMixin {
+  static const orderKey = 'shelfSpineOrder';
+  final openSeries = <String>{};
+  final rowKeys = <int, GlobalKey>{};
+  final indicator = ValueNotifier<_DropSlot?>(null);
+  late final edgeScroll = createTicker(scrollAtEdge);
+  Comic? dragging;
+  Offset? pointer;
+  Duration? lastTick;
+  List<List<_StandingBook>> rows = [];
+  List<Comic> order = const [];
+  Map<String, List<Comic>> series = const {};
+  Map<String, String> bookSeries = const {};
+
+  Library get library => widget.library;
+
   List<Comic> get orderedBooks {
     final originals = library.books;
     final byPath = {for (final book in originals) book.path: book};
-    final order = library.option<List>('shelfSpineOrder', const []);
+    final saved = library.option<List>(orderKey, const []);
     final paths = {
-      for (final path in order)
+      for (final path in saved)
         if (path is String && byPath.containsKey(path)) path,
     };
-    // Carry forward the visual order of books moved in the v0.6.1 cabinets.
+    // Preserve the relative order of books moved in v0.6.1 cabinets.
     for (var start = 0; start < originals.length; start += 12) {
       final end = math.min(start + 12, originals.length);
-      final indices = List.generate(end - start, (i) => i);
-      Offset place(int i) {
-        final position = library.meta(originals[start + i])['cabinetPlacement'];
+      final pending = <({String path, int index, Offset place})>[];
+      for (var i = start; i < end; i++) {
+        final book = originals[i];
+        if (paths.contains(book.path)) continue;
+        final index = i - start;
+        final position = library.meta(book)['cabinetPlacement'];
         final x = position is Map ? position['x'] : null;
         final y = position is Map ? position['y'] : null;
-        if (x is num && y is num && x.isFinite && y.isFinite) {
-          return Offset(x.toDouble().clamp(0, 1), y.toDouble().clamp(0, 1));
-        }
-        return Offset(.16 + i % 4 * .225, (i ~/ 4 + .51) / 3);
+        final place = x is num && y is num && x.isFinite && y.isFinite
+            ? Offset(x.toDouble().clamp(0, 1), y.toDouble().clamp(0, 1))
+            : Offset(.16 + index % 4 * .225, (index ~/ 4 + .51) / 3);
+        pending.add((path: book.path, index: i, place: place));
       }
-
-      indices.sort((a, b) {
-        final first = place(a), second = place(b);
-        final row = (first.dy * 3).floor().compareTo((second.dy * 3).floor());
+      pending.sort((a, b) {
+        final row = (a.place.dy * 3).floor().compareTo(
+          (b.place.dy * 3).floor(),
+        );
         if (row != 0) return row;
-        final column = first.dx.compareTo(second.dx);
-        return column == 0 ? a.compareTo(b) : column;
+        final column = a.place.dx.compareTo(b.place.dx);
+        return column == 0 ? a.index.compareTo(b.index) : column;
       });
-      paths.addAll(indices.map((i) => originals[start + i].path));
+      paths.addAll(pending.map((item) => item.path));
     }
     return paths.map((path) => byPath[path]!).toList();
   }
 
-  void move(Comic moving, Comic target, List<Comic> order) {
-    if (moving.path == target.path) return;
-    final paths = order.map((book) => book.path).toList();
-    final from = paths.indexOf(moving.path);
-    final to = paths.indexOf(target.path);
-    if (from < 0 || to < 0) return;
-    paths
-      ..removeAt(from)
-      ..insert(to, moving.path);
-    library.setOption('shelfSpineOrder', paths);
+  Rect? viewport(ScrollableState? scrollable) {
+    final box = scrollable?.context.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+  }
+
+  void startDrag(Comic comic, Offset? position) {
+    if (dragging != null) return;
+    dragging = comic;
+    if (position != null) updateDrag(comic, position);
+  }
+
+  void updateDrag(Comic comic, Offset position) {
+    if (dragging?.path != comic.path) return;
+    pointer = position;
+    indicator.value = targetAt(position);
+    final bounds = viewport(Scrollable.maybeOf(context));
+    if (bounds != null && edgeVelocity(bounds, position) != 0) {
+      if (!edgeScroll.isActive) edgeScroll.start();
+    } else {
+      stopEdgeScroll();
+    }
+  }
+
+  double edgeVelocity(Rect bounds, Offset position) {
+    if (position.dx < bounds.left ||
+        position.dx > bounds.right ||
+        position.dy < bounds.top - 12 ||
+        position.dy > bounds.bottom + 12) {
+      return 0;
+    }
+    // Leave room for the floating phone dock while dragging down.
+    final band = math.min(82.0, bounds.height / 4);
+    final up = (bounds.top + band - position.dy) / band;
+    final down = (position.dy - (bounds.bottom - band)) / band;
+    return (down.clamp(0.0, 1.0) - up.clamp(0.0, 1.0)) * 620;
+  }
+
+  void scrollAtEdge(Duration elapsed) {
+    final point = pointer;
+    final scrollable = Scrollable.maybeOf(context);
+    final bounds = viewport(scrollable);
+    if (dragging == null ||
+        point == null ||
+        bounds == null ||
+        scrollable == null ||
+        !scrollable.position.hasContentDimensions) {
+      stopEdgeScroll();
+      return;
+    }
+    final velocity = edgeVelocity(bounds, point);
+    final position = scrollable.position;
+    final delta = (elapsed - (lastTick ?? Duration.zero)).inMicroseconds;
+    lastTick = elapsed;
+    final distance = velocity * delta.clamp(0, 32000) / 1000000;
+    final next = (position.pixels + distance).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (velocity == 0 ||
+        velocity < 0 && next <= position.minScrollExtent ||
+        velocity > 0 && next >= position.maxScrollExtent) {
+      if (next != position.pixels) position.jumpTo(next);
+      stopEdgeScroll();
+    } else if (next != position.pixels) {
+      position.jumpTo(next);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && dragging != null && pointer != null) {
+        indicator.value = targetAt(pointer!);
+      }
+    });
+  }
+
+  void stopEdgeScroll() {
+    edgeScroll.stop();
+    lastTick = null;
+  }
+
+  _DropSlot? targetAt(Offset point) {
+    final bounds = viewport(Scrollable.maybeOf(context));
+    if (bounds == null || !bounds.contains(point)) return null;
+    for (final entry in rowKeys.entries) {
+      final box = entry.value.currentContext?.findRenderObject();
+      if (box is! RenderBox ||
+          !box.attached ||
+          !box.hasSize ||
+          entry.key >= rows.length) {
+        continue;
+      }
+      // A kept-alive row outside the viewport has a singular paint transform.
+      final origin = box.localToGlobal(Offset.zero);
+      if (!origin.dx.isFinite || !origin.dy.isFinite) continue;
+      final local = box.globalToLocal(point);
+      if (!(Offset.zero & box.size).contains(local)) continue;
+      final row = rows[entry.key];
+      var edge = 0.0;
+      var gap = 0;
+      while (gap < row.length && local.dx >= edge + row[gap].extent / 2) {
+        edge += row[gap].extent;
+        gap++;
+      }
+      final drop = (row: entry.key, gap: gap);
+      return insertionAnchor(drop) == null ? null : drop;
+    }
+    return null;
+  }
+
+  ({String path, bool before})? insertionAnchor(_DropSlot drop) {
+    final moving = dragging?.path;
+    if (moving == null) return null;
+    final name = bookSeries[moving];
+    final row = rows[drop.row];
+    String? anchor(_StandingBook volume) {
+      if (volume.comic.path == moving && !volume.box) return null;
+      if (name != null) {
+        return !volume.box && volume.series == name ? volume.comic.path : null;
+      }
+      final members = series[volume.series];
+      return members?.first.path ?? volume.comic.path;
+    }
+
+    final right = drop.gap < row.length ? anchor(row[drop.gap]) : null;
+    if (right != null) return (path: right, before: true);
+    final left = drop.gap > 0 ? anchor(row[drop.gap - 1]) : null;
+    return left == null ? null : (path: left, before: false);
+  }
+
+  void endDrag(Comic moving, {bool cancelled = false}) {
+    if (dragging?.path != moving.path) return;
+    final position = pointer;
+    final drop = cancelled || position == null ? null : targetAt(position);
+    final anchor = drop == null ? null : insertionAnchor(drop);
+    stopEdgeScroll();
+    dragging = null;
+    pointer = null;
+    indicator.value = null;
+    if (anchor == null) return;
+    final previous = order.map((book) => book.path).toList();
+    final siblings = series[bookSeries[moving.path]];
+    final members = siblings?.map((book) => book.path).toSet();
+    final relevant = members == null
+        ? previous
+        : previous.where(members.contains).toList();
+    final sorted = List<String>.of(relevant)..remove(moving.path);
+    final index = sorted.indexOf(anchor.path);
+    if (index < 0) return;
+    final insertion = index + (anchor.before ? 0 : 1);
+    if (relevant.indexOf(moving.path) == insertion) return;
+    sorted.insert(insertion, moving.path);
+    var member = 0;
+    final changed = members == null
+        ? sorted
+        : [
+            for (final path in previous)
+              if (members.contains(path)) sorted[member++] else path,
+          ];
+    final currentLibrary = library;
+    currentLibrary.setOption(orderKey, changed);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: const LocalizedText('已调整书架顺序'),
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: translate('撤销', Localizations.localeOf(context)),
+          onPressed: () {
+            if (identical(currentLibrary.options[orderKey], changed)) {
+              currentLibrary.setOption(orderKey, previous);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    edgeScroll.dispose();
+    indicator.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final order = orderedBooks;
-    final visible = books.map((book) => book.path).toSet();
-    final displayed = order.where((book) => visible.contains(book.path));
+    order = orderedBooks;
+    final visible = widget.books.map((book) => book.path).toSet();
+    final displayed = order
+        .where((book) => visible.contains(book.path))
+        .toList();
+    series = {};
+    for (final book in displayed) {
+      final value = library.meta(book)['series'];
+      if (value is! String || value.trim().isEmpty) continue;
+      (series[value.trim()] ??= []).add(book);
+    }
+    series.removeWhere((_, members) => members.length < 2);
+    bookSeries = {
+      for (final entry in series.entries)
+        for (final member in entry.value) member.path: entry.key,
+    };
     final colors = Theme.of(context).colorScheme;
     final dark = colors.brightness == Brightness.dark;
+    final width = widget.width;
     final highContrast = MediaQuery.highContrastOf(context);
     final height = width < 540 ? 174.0 : 210.0;
     final normal = (width / 9).clamp(31.0, 48.0);
-    final rows = <List<_StandingBook>>[];
+    rows = [];
     var remaining = 0.0;
     var index = 0;
-    for (final book in displayed) {
-      final featured = index % 17 == 0;
-      final tilt = index % 9 == 6
+    void addVolume(Comic book, {String? name, bool box = false}) {
+      final featured = !box && name == null && index % 17 == 0;
+      final tilt = box
+          ? 0.0
+          : index % 9 == 6
           ? -.105
           : index % 11 == 8
           ? .08
           : 0.0;
-      final spine = featured
+      final volumeHeight = box
+          ? height - 15
+          : height - [20, 32, 14, 25, 17, 29, 10][index % 7];
+      final spine = box
+          ? normal * 2.15
+          : featured
           ? height * .54
-          : normal +
-                switch (index % 5) {
-                  0 => 1.0,
-                  1 => -2.0,
-                  2 => 5.0,
-                  3 => 0.0,
-                  _ => -5.0,
-                };
+          : normal + [1, -2, 5, 0, -5][index % 5];
       final volume = _StandingBook(
         comic: book,
-        width: math.min(spine, math.max(0, width - 2)),
-        height: height - [20, 32, 14, 25, 17, 29, 10][index % 7],
+        width: math.min(
+          spine,
+          math.max(0, width - 2 - tilt.abs() * volumeHeight),
+        ),
+        height: volumeHeight,
         tilt: tilt,
         featured: featured,
+        series: name,
+        box: box,
       );
       if (volume.extent > remaining || rows.isEmpty) {
         rows.add([]);
@@ -114,10 +334,28 @@ class CabinetShelf extends StatelessWidget {
       remaining -= volume.extent;
       index++;
     }
+
+    for (final book in displayed) {
+      final name = bookSeries[book.path];
+      if (name == null) {
+        addVolume(book);
+        continue;
+      }
+      final members = series[name]!;
+      if (members.first.path != book.path) continue;
+      addVolume(book, name: name, box: true);
+      if (openSeries.contains(name)) {
+        for (final member in members) {
+          addVolume(member, name: name);
+        }
+      }
+    }
+    rowKeys.removeWhere((index, _) => index >= rows.length);
     return SliverFixedExtentList.builder(
       itemExtent: height + 24,
       itemCount: rows.length,
       itemBuilder: (context, index) => Stack(
+        key: rowKeys.putIfAbsent(index, GlobalKey.new),
         fit: StackFit.expand,
         children: [
           RepaintBoundary(
@@ -134,16 +372,68 @@ class CabinetShelf extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 for (final volume in rows[index])
-                  _ShelfVolume(
-                    key: ValueKey(volume.comic.path),
-                    volume: volume,
-                    web: web,
-                    onOpen: onOpen,
-                    onMove: (book) => move(book, volume.comic, order),
-                    updated:
-                        library.updates[volume.comic.path]?['changed'] == true,
-                  ),
+                  if (volume.box)
+                    Padding(
+                      key: ValueKey(('series', volume.series)),
+                      padding: const EdgeInsets.only(right: 2),
+                      child: _SeriesBox(
+                        name: volume.series!,
+                        books: series[volume.series]!,
+                        web: widget.web,
+                        width: volume.width,
+                        height: volume.height,
+                        expanded: openSeries.contains(volume.series),
+                        onPressed: () => setState(() {
+                          if (!openSeries.remove(volume.series)) {
+                            openSeries.add(volume.series!);
+                          }
+                        }),
+                      ),
+                    )
+                  else
+                    _ShelfVolume(
+                      key: ValueKey(volume.comic.path),
+                      volume: volume,
+                      web: widget.web,
+                      onOpen: widget.onOpen,
+                      onDragStart: (point) => startDrag(volume.comic, point),
+                      onDragUpdate: (point) => updateDrag(volume.comic, point),
+                      onDragEnd: ({bool cancelled = false}) =>
+                          endDrag(volume.comic, cancelled: cancelled),
+                      updated:
+                          library.updates[volume.comic.path]?['changed'] ==
+                          true,
+                    ),
               ],
+            ),
+          ),
+          IgnorePointer(
+            child: ValueListenableBuilder(
+              valueListenable: indicator,
+              builder: (_, drop, _) {
+                if (drop?.row != index) return const SizedBox.shrink();
+                var x = 0.0;
+                for (final item in rows[index].take(drop!.gap)) {
+                  x += item.extent;
+                }
+                return Align(
+                  alignment: Alignment.topLeft,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      left: (x - 1).clamp(0, math.max(0, width - 3)),
+                      top: 14,
+                    ),
+                    child: Container(
+                      width: 3,
+                      height: height - 10,
+                      decoration: BoxDecoration(
+                        color: colors.primary,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -159,60 +449,106 @@ class _StandingBook {
     required this.height,
     required this.tilt,
     required this.featured,
+    this.series,
+    this.box = false,
   });
 
   final Comic comic;
   final double width, height, tilt;
-  final bool featured;
+  final bool featured, box;
+  final String? series;
   double get extent => width + 2 + tilt.abs() * height;
 }
 
-class _ShelfVolume extends StatelessWidget {
+class _ShelfVolume extends StatefulWidget {
   const _ShelfVolume({
     super.key,
     required this.volume,
     required this.web,
     required this.onOpen,
-    required this.onMove,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
     required this.updated,
   });
 
   final _StandingBook volume;
   final bool web, updated;
-  final ValueChanged<Comic> onOpen, onMove;
+  final ValueChanged<Comic> onOpen;
+  final ValueChanged<Offset?> onDragStart;
+  final ValueChanged<Offset> onDragUpdate;
+  final void Function({bool cancelled}) onDragEnd;
+
+  @override
+  State<_ShelfVolume> createState() => _ShelfVolumeState();
+}
+
+class _ShelfVolumeState extends State<_ShelfVolume>
+    with AutomaticKeepAliveClientMixin {
+  Offset? pointer;
+  bool active = false;
+
+  @override
+  bool get wantKeepAlive => active;
+
+  void setDragging(bool value) {
+    active = value;
+    updateKeepAlive();
+  }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final volume = widget.volume;
     final book = volume.comic;
-    final binding = _Spine(volume: volume, web: web, updated: updated);
+    final binding = _Spine(
+      volume: volume,
+      web: widget.web,
+      updated: widget.updated,
+    );
     return SizedBox(
       width: volume.extent,
       height: volume.height,
-      child: DragTarget<Comic>(
-        onWillAcceptWithDetails: (details) => details.data.path != book.path,
-        onAcceptWithDetails: (details) => onMove(details.data),
-        builder: (context, candidates, rejects) => Align(
-          alignment: volume.tilt < 0
-              ? Alignment.bottomRight
-              : Alignment.bottomLeft,
-          child: Transform.rotate(
-            angle: volume.tilt,
-            alignment: Alignment.bottomCenter,
-            child: SizedBox(
-              width: volume.width,
-              height: volume.height,
-              child: BookLink(
-                comic: book,
-                web: web,
-                cover: binding,
-                onOpen: onOpen,
-                builder: (cover, open) => LongPressDraggable<Comic>(
+      child: Align(
+        alignment: volume.tilt < 0
+            ? Alignment.bottomRight
+            : Alignment.bottomLeft,
+        child: Transform.rotate(
+          angle: volume.tilt,
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
+            width: volume.width,
+            height: volume.height,
+            child: BookLink(
+              comic: book,
+              web: widget.web,
+              cover: binding,
+              onOpen: widget.onOpen,
+              builder: (cover, open) => Listener(
+                onPointerDown: (event) => pointer = event.position,
+                onPointerCancel: (_) {
+                  if (!active) return;
+                  widget.onDragEnd(cancelled: true);
+                  setDragging(false);
+                },
+                child: LongPressDraggable<Comic>(
                   data: book,
                   maxSimultaneousDrags: 1,
+                  onDragStarted: () {
+                    setDragging(true);
+                    widget.onDragStart(pointer);
+                  },
+                  onDragUpdate: (details) =>
+                      widget.onDragUpdate(details.globalPosition),
+                  onDragEnd: (_) {
+                    if (!mounted || !active) return;
+                    widget.onDragEnd();
+                    setDragging(false);
+                  },
                   feedback: SizedBox(
                     width: volume.width,
                     height: volume.height,
-                    child: binding,
+                    child: RepaintBoundary(child: binding),
                   ),
                   childWhenDragging: Opacity(opacity: .28, child: cover),
                   child: Tooltip(
@@ -227,24 +563,124 @@ class _ShelfVolume extends StatelessWidget {
                         child: InkWell(
                           onTap: open,
                           borderRadius: BorderRadius.circular(4),
-                          child: Container(
-                            foregroundDecoration: candidates.isEmpty
-                                ? null
-                                : BoxDecoration(
-                                    border: Border.all(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.primary,
-                                      width: 2,
-                                    ),
-                                  ),
-                            child: cover,
-                          ),
+                          child: cover,
                         ),
                       ),
                     ),
                   ),
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SeriesBox extends StatelessWidget {
+  const _SeriesBox({
+    required this.name,
+    required this.books,
+    required this.web,
+    required this.width,
+    required this.height,
+    required this.expanded,
+    required this.onPressed,
+  });
+
+  final String name;
+  final List<Comic> books;
+  final bool web, expanded;
+  final double width, height;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final border = BorderRadius.circular(6);
+    final foreground = expanded ? scheme.onPrimaryContainer : scheme.onSurface;
+    final label = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(color: foreground);
+    final caption = translate(
+      '{series} · {count} 本',
+      Localizations.localeOf(context),
+      arguments: {'series': name, 'count': books.length},
+    );
+    return Semantics(
+      expanded: expanded,
+      child: Tooltip(
+        message: caption,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: border,
+            child: AnimatedContainer(
+              duration: RoomMotion.duration(context, RoomMotion.feedback),
+              curve: RoomMotion.ease,
+              width: width,
+              height: height,
+              padding: const EdgeInsets.fromLTRB(5, 6, 5, 5),
+              decoration: BoxDecoration(
+                color: expanded
+                    ? scheme.primaryContainer
+                    : scheme.surfaceContainerHighest,
+                borderRadius: border,
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final book in books.take(3))
+                            Expanded(
+                              child: ComicImage(
+                                book.cover,
+                                web: web,
+                                cacheWidth: 96,
+                                animate: false,
+                                fallback: ColoredBox(
+                                  color: scheme.surfaceContainer,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: label,
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: LocalizedText(
+                          '{count} 本漫画',
+                          arguments: {'count': books.length},
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: label,
+                        ),
+                      ),
+                      Icon(
+                        expanded ? Icons.expand_less : Icons.expand_more,
+                        size: 15,
+                        color: foreground,
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -276,8 +712,8 @@ class _Spine extends StatelessWidget {
         boxShadow: const [
           BoxShadow(
             color: Color(0x3f141a1d),
-            blurRadius: 4,
-            offset: Offset(2, 2),
+            blurRadius: 2,
+            offset: Offset(1.5, 1.5),
           ),
         ],
       ),
@@ -290,7 +726,11 @@ class _Spine extends StatelessWidget {
               book.cover,
               web: web,
               fit: BoxFit.cover,
-              cacheWidth: 192,
+              cacheWidth:
+                  volume.featured || MediaQuery.devicePixelRatioOf(context) >= 2
+                  ? 192
+                  : 128,
+              animate: false,
               fallback: const ColoredBox(color: Color(0xff48616a)),
             ),
             const DecoratedBox(

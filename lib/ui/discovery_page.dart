@@ -1,4 +1,5 @@
 import 'room_design.dart';
+import 'manxia_motion_kit.dart';
 import 'visible_listenable_builder.dart';
 import 'localized_text.dart';
 import 'dart:convert';
@@ -173,69 +174,145 @@ class _DiscoveryPageState extends State<DiscoveryPage>
           minItemWidth: 106,
         );
 
-  Widget featuredComic(Comic comic) => BookLink(
+  Widget featuredComic(Comic comic, {int index = 0, int total = 1}) => BookLink(
     key: ValueKey((comic.sourceId, comic.path)),
     comic: comic,
     web: widget.web,
     onOpen: widget.onOpen,
     cover: ComicCover(comic, web: widget.web, cacheWidth: 320),
-    builder: (cover, open) => RoomCoverPanel(
-      onTap: open,
-      onLongPress: () => showDiscoveryInterest(context, widget.library, comic),
-      background: comic.cover.isEmpty
-          ? null
-          : CoverAtmosphere(
-              url: comic.cover,
-              web: widget.web,
-              coverWidth: 320,
-              motion: widget.library.motion,
-            ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(13),
-              child: SizedBox(width: 100, height: 138, child: cover),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    comic.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontFamily: 'ArchiveSerif',
-                    ),
-                  ),
-                  if (comic.author.isNotEmpty || comic.tags.isNotEmpty) ...[
-                    const SizedBox(height: 5),
+    builder: (cover, open) {
+      final scheme = Theme.of(context).colorScheme;
+      final dark = scheme.brightness == Brightness.dark;
+      return RoomCoverPanel(
+        onTap: open,
+        onLongPress: () => showDiscoveryInterest(context, widget.library, comic),
+        background: comic.cover.isEmpty
+            ? null
+            : CoverAtmosphere(
+                url: comic.cover,
+                web: widget.web,
+                coverWidth: 320,
+                motion: widget.library.motion,
+              ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              ManxiaInteractiveBook3D(
+                width: MediaQuery.textScalerOf(context).scale(14) > 18
+                    ? 84
+                    : 104,
+                height: MediaQuery.textScalerOf(context).scale(14) > 18
+                    ? 116
+                    : 144,
+                radius: 13,
+                enabled: widget.library.motion,
+                child: cover,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (total > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.surface.withValues(
+                              alpha: dark ? .55 : .78,
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: scheme.onSurface.withValues(alpha: .10),
+                              width: .6,
+                            ),
+                          ),
+                          child: ManxiaOdometerText(
+                            '${(index + 1).toString().padLeft(2, '0')} / ${total.toString().padLeft(2, '0')}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.primary,
+                            ),
+                          ),
+                        ),
+                      ),
                     Text(
-                      [
-                        if (comic.author.isNotEmpty) comic.author,
-                        ...comic.tags.take(2),
-                      ].join(' · '),
+                      comic.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: small(context),
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontFamily: 'ArchiveSerif',
+                        fontSize: 20,
+                        height: 1.25,
+                      ),
+                    ),
+                    if (comic.author.isNotEmpty || comic.tags.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        [
+                          if (comic.author.isNotEmpty) comic.author,
+                          ...comic.tags.take(2),
+                        ].join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: small(context),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(
+                          alpha: dark ? .24 : .12,
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: scheme.primary.withValues(alpha: .22),
+                          width: .7,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: LocalizedText(
+                              '翻开看看',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 15,
+                            color: scheme.primary,
+                          ),
+                        ],
+                      ),
                     ),
                   ],
-                  const SizedBox(height: 12),
-                  Icon(
-                    Icons.arrow_forward,
-                    size: 20,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 
   String get cacheKey =>
@@ -776,9 +853,13 @@ class _DiscoveryPageState extends State<DiscoveryPage>
                   () => openCollection('为你挑选', picks),
                 ),
                 if (picks.isNotEmpty) ...[
-                  featuredComic(picks.first),
+                  _SpotlightCarousel(
+                    books: picks.take(4).toList(),
+                    itemBuilder: (comic, idx, total) =>
+                        featuredComic(comic, index: idx, total: total),
+                  ),
                   if (picks.length > 1) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     preview(picks.skip(1).take(5).toList()),
                   ],
                 ] else
@@ -1218,5 +1299,111 @@ class _DiscoveryPageState extends State<DiscoveryPage>
         ),
       );
     }
+  }
+}
+
+class _SpotlightCarousel extends StatefulWidget {
+  const _SpotlightCarousel({
+    required this.books,
+    required this.itemBuilder,
+  });
+
+  final List<Comic> books;
+  final Widget Function(Comic comic, int index, int total) itemBuilder;
+
+  @override
+  State<_SpotlightCarousel> createState() => _SpotlightCarouselState();
+}
+
+class _SpotlightCarouselState extends State<_SpotlightCarousel> {
+  int _index = 0;
+
+  void _step(int delta) {
+    if (widget.books.length <= 1) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _index = (_index + delta) % widget.books.length;
+      if (_index < 0) _index += widget.books.length;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.books.length;
+    if (total == 0) return const SizedBox.shrink();
+    final safeIndex = _index.clamp(0, total - 1);
+    final scheme = Theme.of(context).colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          onHorizontalDragEnd: total > 1
+              ? (details) {
+                  final v = details.primaryVelocity ?? 0;
+                  if (v < -220) {
+                    _step(1);
+                  } else if (v > 220) {
+                    _step(-1);
+                  }
+                }
+              : null,
+          child: AnimatedSwitcher(
+            duration: reduced ? Duration.zero : RoomMotion.page,
+            switchInCurve: RoomMotion.ease,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(.04, 0),
+                  end: Offset.zero,
+                ).animate(anim),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey('${widget.books[safeIndex].path}-$safeIndex'),
+              child: widget.itemBuilder(
+                widget.books[safeIndex],
+                safeIndex,
+                total,
+              ),
+            ),
+          ),
+        ),
+        if (total > 1) ...[
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < total; i++)
+                GestureDetector(
+                  onTap: () {
+                    if (i != safeIndex) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _index = i);
+                    }
+                  },
+                  child: AnimatedContainer(
+                    duration: reduced ? Duration.zero : RoomMotion.feedback,
+                    curve: RoomMotion.ease,
+                    margin: const EdgeInsets.symmetric(horizontal: 3.5),
+                    width: i == safeIndex ? 22 : 7,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      color: i == safeIndex
+                          ? scheme.primary
+                          : scheme.onSurface.withValues(alpha: .18),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
   }
 }

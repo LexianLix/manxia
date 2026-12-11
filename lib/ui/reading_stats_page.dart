@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../data/dm5_source.dart';
 import '../data/library.dart';
 import '../data/reading_journal.dart';
 import '../data/personal_review.dart';
 import 'book_navigation.dart';
 import 'localized_text.dart';
+import 'manxia_motion_kit.dart';
 import 'personal_review.dart';
 import 'room_design.dart';
+import 'room_motion.dart';
 import 'visible_listenable_builder.dart';
 
 String readingDuration(BuildContext context, int milliseconds) {
@@ -41,6 +44,15 @@ class ReadingStatsPage extends StatefulWidget {
 
 class _ReadingStatsState extends State<ReadingStatsPage> {
   String range = 'week';
+  int? inspectedDay;
+
+  Future<void> clearNow() async {
+    widget.library.journal.clearStatistics(
+      DateTime.now().millisecondsSinceEpoch,
+    );
+    await widget.library.persistFeatures();
+  }
+
   Future<void> clear() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -59,12 +71,7 @@ class _ReadingStatsState extends State<ReadingStatsPage> {
         ],
       ),
     );
-    if (yes == true) {
-      widget.library.journal.clearStatistics(
-        DateTime.now().millisecondsSinceEpoch,
-      );
-      await widget.library.persistFeatures();
-    }
+    if (yes == true) await clearNow();
   }
 
   Widget durationValue(int milliseconds) {
@@ -119,11 +126,11 @@ class _ReadingStatsState extends State<ReadingStatsPage> {
               ),
               const SizedBox(height: 8),
               content ??
-                  Text(
+                  ManxiaOdometerText(
                     value,
                     key: key == null ? null : ValueKey(key),
                     style: const TextStyle(
-                      fontSize: 24,
+                      fontSize: 25,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -210,77 +217,193 @@ class _ReadingStatsState extends State<ReadingStatsPage> {
                   ],
                 ),
                 const SizedBox(height: 26),
-                const LocalizedText(
-                  '最近七天',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: LocalizedText(
+                        '最近七天',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (inspectedDay != null &&
+                        inspectedDay! >= 0 &&
+                        inspectedDay! < days.length)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: .12),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${readingDay(days[inspectedDay!]).substring(5)} · ${readingDuration(context, week.byDay[readingDay(days[inspectedDay!])] ?? 0)}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Theme.of(context).colorScheme.primary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 RoomGroupedSection(
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
-                      child: SizedBox(
-                        height: 148,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            for (final day in days)
-                              Expanded(
-                                child: Semantics(
-                                  label:
-                                      '${readingDay(day)} · ${readingDuration(context, week.byDay[readingDay(day)] ?? 0)}',
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: [
-                                      Container(
-                                        width: 18,
-                                        height:
-                                            8 +
-                                            102 *
-                                                (week.byDay[readingDay(day)] ??
-                                                    0) /
-                                                largest,
-                                        decoration: BoxDecoration(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primary
-                                              .withValues(
-                                                alpha:
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          void inspectAt(double dx) {
+                            final idx = ((dx / constraints.maxWidth) * days.length)
+                                .floor()
+                                .clamp(0, days.length - 1);
+                            if (inspectedDay != idx) {
+                              HapticFeedback.selectionClick();
+                              setState(() => inspectedDay = idx);
+                            }
+                          }
+
+                          return GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onHorizontalDragStart: (d) =>
+                                inspectAt(d.localPosition.dx),
+                            onHorizontalDragUpdate: (d) =>
+                                inspectAt(d.localPosition.dx),
+                            onTapDown: (d) => inspectAt(d.localPosition.dx),
+                            child: SizedBox(
+                              height: 152,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  for (var i = 0; i < days.length; i++)
+                                    Expanded(
+                                      child: Semantics(
+                                        label:
+                                            '${readingDay(days[i])} · ${readingDuration(context, week.byDay[readingDay(days[i])] ?? 0)}',
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.end,
+                                          children: [
+                                            AnimatedContainer(
+                                              duration: RoomMotion.duration(
+                                                context,
+                                                RoomMotion.page,
+                                              ),
+                                              curve: RoomMotion.ease,
+                                              width: inspectedDay == i ? 22 : 18,
+                                              height:
+                                                  10 +
+                                                  104 *
+                                                      (week.byDay[readingDay(
+                                                            days[i],
+                                                          )] ??
+                                                          0) /
+                                                      largest,
+                                              decoration: BoxDecoration(
+                                                gradient:
                                                     (week.byDay[readingDay(
-                                                              day,
+                                                              days[i],
                                                             )] ??
                                                             0) >
                                                         0
-                                                    ? .8
-                                                    : .09,
+                                                    ? LinearGradient(
+                                                        begin:
+                                                            Alignment.topCenter,
+                                                        end: Alignment
+                                                            .bottomCenter,
+                                                        colors: [
+                                                          Theme.of(context)
+                                                              .colorScheme
+                                                              .primary,
+                                                          Theme.of(context)
+                                                              .colorScheme
+                                                              .primary
+                                                              .withValues(
+                                                                alpha:
+                                                                    inspectedDay ==
+                                                                        i
+                                                                    ? .85
+                                                                    : .55,
+                                                              ),
+                                                        ],
+                                                      )
+                                                    : null,
+                                                color:
+                                                    (week.byDay[readingDay(
+                                                              days[i],
+                                                            )] ??
+                                                            0) >
+                                                        0
+                                                    ? null
+                                                    : Theme.of(context)
+                                                          .colorScheme
+                                                          .primary
+                                                          .withValues(
+                                                            alpha:
+                                                                inspectedDay == i
+                                                                ? .20
+                                                                : .09,
+                                                          ),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                                boxShadow: [
+                                                  if (inspectedDay == i)
+                                                    BoxShadow(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .primary
+                                                          .withValues(
+                                                            alpha: .30,
+                                                          ),
+                                                      blurRadius: 10,
+                                                      offset: const Offset(0, 3),
+                                                    ),
+                                                ],
                                               ),
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
+                                            ),
+                                            const SizedBox(height: 9),
+                                            Text(
+                                              MaterialLocalizations.of(
+                                                context,
+                                              ).narrowWeekdays[days[i].weekday %
+                                                  7],
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: inspectedDay == i
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w400,
+                                                color: inspectedDay == i
+                                                    ? Theme.of(
+                                                        context,
+                                                      ).colorScheme.primary
+                                                    : Theme.of(context)
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      const SizedBox(height: 9),
-                                      Text(
-                                        MaterialLocalizations.of(
-                                          context,
-                                        ).narrowWeekdays[day.weekday % 7],
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                                    ),
+                                ],
                               ),
-                          ],
-                        ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ],
                 ),
+                const SizedBox(height: 18),
+                _ReadingRhythmMatrix(journal: widget.library.journal, now: now),
                 const SizedBox(height: 26),
                 const LocalizedText(
                   '常读作品',
@@ -329,6 +452,11 @@ class _ReadingStatsState extends State<ReadingStatsPage> {
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
+                const SizedBox(height: 18),
+                ManxiaHoldToConfirm(
+                  label: '长按清空阅读统计',
+                  onConfirmed: clearNow,
+                ),
               ],
             ),
           ),
@@ -336,6 +464,87 @@ class _ReadingStatsState extends State<ReadingStatsPage> {
       },
     ),
   );
+}
+
+class _ReadingRhythmMatrix extends StatelessWidget {
+  const _ReadingRhythmMatrix({required this.journal, required this.now});
+
+  final ReadingJournal journal;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final start = DateTime(now.year, now.month, now.day - 27);
+    final monthTotals = ReadingTotals(journal, since: start);
+    final peak = monthTotals.byDay.values.fold<int>(1, (a, b) => a > b ? a : b);
+    final cells = [
+      for (var i = 0; i < 28; i++)
+        DateTime(start.year, start.month, start.day + i),
+    ];
+
+    return RoomGroupedSection(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: LocalizedText(
+                      '近 28 天阅读节律',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  ManxiaOdometerText(
+                    '${monthTotals.byDay.values.where((v) => v > 0).length} / 28',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: cells.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                  childAspectRatio: 1.55,
+                ),
+                itemBuilder: (context, index) {
+                  final ms = monthTotals.byDay[readingDay(cells[index])] ?? 0;
+                  final intensity = ms <= 0 ? 0.0 : (.24 + .76 * (ms / peak));
+                  return Tooltip(
+                    message:
+                        '${readingDay(cells[index])} · ${readingDuration(context, ms)}',
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: ms <= 0
+                            ? scheme.primary.withValues(alpha: .07)
+                            : scheme.primary.withValues(alpha: intensity),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class PersonalReviewsPage extends StatelessWidget {

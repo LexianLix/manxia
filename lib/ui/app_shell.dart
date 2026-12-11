@@ -66,6 +66,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   String? shelfGroup;
   String shelfFilter = 'all';
   final shelfQuery = TextEditingController();
+  final shelfScroll = ScrollController();
   bool shelfSearch = false;
   final browseChrome = BrowseChrome();
   bool opening = false;
@@ -206,6 +207,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     shelfQuery.dispose();
+    shelfScroll.dispose();
     readingWidget?.dispose();
     if (receivesShares) sharedComics.setMethodCallHandler(null);
     followTimer?.cancel();
@@ -949,6 +951,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         );
         return CustomScrollView(
           key: const PageStorageKey('spine-library'),
+          controller: shelfScroll,
           slivers: [
             SliverPadding(
               padding: EdgeInsets.fromLTRB(

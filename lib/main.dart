@@ -95,6 +95,7 @@ class _ManxiaAppState extends State<ManxiaApp> {
       ),
       child: AdaptiveGlass(
         high: library.option<String>('quality', 'high') == 'high',
+        tiltEnabled: library.motion && library.option<bool>('tilt', false),
         child: CompanionScope(
           library: library,
           child: RoomBackdrop(library: library, child: child!),

@@ -21,6 +21,7 @@ import 'reader_preloader.dart';
 import 'reader_page_map.dart';
 import 'chapter_catalog.dart';
 import 'content_handoff.dart';
+import 'manxia_motion_kit.dart';
 import 'materials.dart';
 import '../data/reading_profiles.dart';
 import 'reading_profiles_page.dart';
@@ -56,21 +57,29 @@ class _ReaderSliderThumb extends SliderComponentShape {
     final contact = reduced ? 0.0 : activationAnimation.value;
     final bounds = Rect.fromCenter(
       center: center,
-      width: 20 + 6 * contact,
-      height: 14 + 4 * contact,
+      width: 22 + 10 * contact,
+      height: 15 + 5 * contact,
     );
-    final lens = RRect.fromRectAndRadius(bounds, const Radius.circular(10));
+    final lens = RRect.fromRectAndRadius(bounds, const Radius.circular(11));
     final tint = sliderTheme.activeTrackColor ?? Colors.black;
     final color = sliderTheme.thumbColor ?? Colors.white;
+    if (contact > .05) {
+      context.canvas.drawRRect(
+        lens.inflate(3 * contact),
+        Paint()
+          ..color = tint.withValues(alpha: .16 * contact)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+    }
     context.canvas
-      ..drawShadow(Path()..addRRect(lens), Colors.black38, 1, false)
+      ..drawShadow(Path()..addRRect(lens), Colors.black38, 2, false)
       ..drawRRect(lens, Paint()..color = color)
       ..drawRRect(
         lens,
         Paint()
           ..style = PaintingStyle.stroke
-          ..color = tint.withValues(alpha: .48 + .22 * contact)
-          ..strokeWidth = 1,
+          ..color = tint.withValues(alpha: .48 + .32 * contact)
+          ..strokeWidth = 1.15,
       );
   }
 }
@@ -153,6 +162,19 @@ class _ReaderPageState extends State<ReaderPage>
   VoidCallback? releaseDownloadPriority;
   Timer? saveTimer;
   Timer? chromeTimer;
+  Timer? islandTimer;
+  ManxiaIslandNotice? islandNotice;
+  void showIsland(
+    ManxiaIslandNotice notice, {
+    Duration duration = const Duration(seconds: 3),
+  }) {
+    islandTimer?.cancel();
+    if (!mounted) return;
+    setState(() => islandNotice = notice);
+    islandTimer = Timer(duration, () {
+      if (mounted) setState(() => islandNotice = null);
+    });
+  }
   final readingWatch = Stopwatch()..start();
   Timer? readingTimer;
   int readingTicks = 0;
@@ -1466,6 +1488,7 @@ class _ReaderPageState extends State<ReaderPage>
     warmGeneration++;
     preloader.dispose();
     chromeTimer?.cancel();
+    islandTimer?.cancel();
     saveTimer?.cancel();
     if (total > 0 && scene?.presented == true) {
       final value = record();
@@ -1585,17 +1608,66 @@ class _ReaderPageState extends State<ReaderPage>
             ),
           if (scrubPage != null && scrubPage! < urls.length)
             Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: SizedBox(
+              padding: const EdgeInsets.only(top: 10, bottom: 4),
+              child: Container(
                 key: const ValueKey('reader-scrub-preview'),
-                width: 76,
-                height: 104,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: ReaderThumbnail(
-                    url: urls[scrubPage!],
-                    web: widget.web,
+                padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
+                decoration: BoxDecoration(
+                  color: readerTheme.colorScheme.surfaceContainerLowest
+                      .withValues(alpha: .72),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: readerTheme.colorScheme.onSurface.withValues(
+                      alpha: .12,
+                    ),
+                    width: .7,
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: .16),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 64,
+                      height: 88,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: ReaderThumbnail(
+                          url: urls[scrubPage!],
+                          web: widget.web,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ManxiaOdometerText(
+                          '${scrubPage! + 1} / $total',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: readerTheme.colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        ManxiaOdometerText(
+                          '${(((scrubPage! + 1) / total) * 100).round()}%',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: readerTheme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1632,7 +1704,11 @@ class _ReaderPageState extends State<ReaderPage>
                 },
                 onChanged: (v) {
                   if (scrubbing) {
-                    setState(() => scrubPage = v.round());
+                    final next = v.round();
+                    if (next != scrubPage) {
+                      HapticFeedback.selectionClick();
+                      setState(() => scrubPage = next);
+                    }
                   } else {
                     // Keyboard and accessibility adjustments have no drag end.
                     seek(v.round());
@@ -1680,16 +1756,22 @@ class _ReaderPageState extends State<ReaderPage>
                             const Icon(Icons.grid_view_outlined, size: 14),
                             const SizedBox(width: 7),
                             Flexible(
-                              child: LocalizedText(
-                                total == 0
-                                    ? '加载章节中'
-                                    : scrubPage != null
-                                    ? '${scrubPage! + 1} / $total'
-                                    : pageLabel,
-                                style: const TextStyle(fontSize: 12),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              child: total == 0
+                                  ? const LocalizedText(
+                                      '加载章节中',
+                                      style: TextStyle(fontSize: 12),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    )
+                                  : ManxiaOdometerText(
+                                      scrubPage != null
+                                          ? '${scrubPage! + 1} / $total'
+                                          : pageLabel,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                             ),
                           ],
                         ),
@@ -1784,23 +1866,24 @@ class _ReaderPageState extends State<ReaderPage>
       });
       preload();
       armChromeTimer();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const LocalizedText('阅读方案已应用'),
-          action: SnackBarAction(
-            label: translate('撤销', Localizations.localeOf(context)),
-            onPressed: () async {
-              final undone = await change.undo();
-              if (mounted && undone) {
-                setState(
-                  () => options = widget.library.readerOptions(widget.comic),
-                );
-                preload();
-                armChromeTimer();
-              }
-            },
-          ),
+      showIsland(
+        ManxiaIslandNotice(
+          icon: Icons.auto_awesome_rounded,
+          title: '阅读方案已应用',
+          actionLabel: '撤销',
+          onAction: () async {
+            setState(() => islandNotice = null);
+            final undone = await change.undo();
+            if (mounted && undone) {
+              setState(
+                () => options = widget.library.readerOptions(widget.comic),
+              );
+              preload();
+              armChromeTimer();
+            }
+          },
         ),
+        duration: const Duration(seconds: 4),
       );
     } catch (e) {
       if (!mounted) return;
@@ -1894,7 +1977,24 @@ class _ReaderPageState extends State<ReaderPage>
                         top: controls ? 74 : 12,
                         left: 12,
                         right: 12,
-                        child: chapterStatus(),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            chapterStatus(),
+                            if (islandNotice != null) ...[
+                              const SizedBox(height: 6),
+                              ManxiaDynamicIsland(
+                                notice: islandNotice,
+                                highQuality:
+                                    widget.library.option<String>(
+                                      'quality',
+                                      'high',
+                                    ) ==
+                                    'high',
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                       if (!bottomTools)
                         Align(
@@ -2016,9 +2116,13 @@ class _ReaderPageState extends State<ReaderPage>
         favorite: note == '__page_favorite__',
       );
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: LocalizedText('书签已保存')));
+        showIsland(
+          ManxiaIslandNotice(
+            icon: Icons.bookmark_added_rounded,
+            title: '书签已保存',
+            subtitle: '${chapter.title} · 第 ${page + 1} 页',
+          ),
+        );
       }
     }
   }
@@ -2174,7 +2278,7 @@ class _ReaderPageState extends State<ReaderPage>
           String title,
           String key, {
           void Function(bool)? action,
-        }) => SwitchListTile(
+        }) => ManxiaOpticsSwitchTile(
           contentPadding: EdgeInsets.zero,
           title: LocalizedText(title, style: const TextStyle(fontSize: 13)),
           value: options[key] == true,
@@ -2183,24 +2287,28 @@ class _ReaderPageState extends State<ReaderPage>
             action?.call(v);
           },
         );
-        Widget slider(String title, String key, double min, double max) =>
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LocalizedText(title, style: const TextStyle(fontSize: 12)),
-                Slider(
-                  value: (options[key] as num? ?? min).toDouble().clamp(
-                    min,
-                    max,
-                  ),
-                  min: min,
-                  max: max,
-                  onChanged: (v) => set(key, v),
-                ),
-              ],
-            );
+        Widget slider(
+          String title,
+          String key,
+          double min,
+          double max, {
+          String Function(double)? formatValue,
+        }) => ManxiaRotaryDial(
+          label: title,
+          value: (options[key] as num? ?? min).toDouble().clamp(min, max),
+          min: min,
+          max: max,
+          formatValue: formatValue,
+          onChanged: (v) => set(key, v),
+        );
         final automatic = mode == 'strip'
-            ? slider('自动滚动速度（0 为关闭）', 'autoScroll', 0, 120)
+            ? slider(
+                '自动滚动速度（0 为关闭）',
+                'autoScroll',
+                0,
+                120,
+                formatValue: (v) => v <= .5 ? '0' : '${v.round()} px/s',
+              )
             : const SizedBox(width: double.infinity);
         return SafeArea(
           child: SizedBox(
@@ -2240,36 +2348,25 @@ class _ReaderPageState extends State<ReaderPage>
                       ),
                     ),
                     children: [
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<String>(
-                          direction:
-                              MediaQuery.sizeOf(c).width < 600 &&
-                                  (Localizations.localeOf(c).languageCode ==
-                                          'en' ||
-                                      MediaQuery.textScalerOf(c).scale(14) > 18)
-                              ? Axis.vertical
-                              : Axis.horizontal,
-                          segments: const [
-                            ButtonSegment(
-                              value: 'page',
-                              label: LocalizedText('横向'),
-                            ),
-                            ButtonSegment(
-                              value: 'strip',
-                              label: LocalizedText('连续条漫'),
-                            ),
-                            ButtonSegment(
-                              value: 'vertical',
-                              label: LocalizedText('竖向'),
-                            ),
-                          ],
-                          selected: {mode},
-                          onSelectionChanged: (v) {
-                            save();
-                            set('mode', v.first);
-                          },
-                        ),
+                      ManxiaLensTabs<String>(
+                        expand: true,
+                        direction:
+                            MediaQuery.sizeOf(c).width < 600 &&
+                                (Localizations.localeOf(c).languageCode ==
+                                        'en' ||
+                                    MediaQuery.textScalerOf(c).scale(14) > 18)
+                            ? Axis.vertical
+                            : Axis.horizontal,
+                        value: mode,
+                        labels: const {
+                          'page': '横向',
+                          'strip': '连续条漫',
+                          'vertical': '竖向',
+                        },
+                        onChanged: (v) {
+                          save();
+                          set('mode', v);
+                        },
                       ),
                       toggle('从右向左翻页', 'rtl'),
                       toggle('宽屏自动双页', 'doublePage'),
@@ -2292,34 +2389,104 @@ class _ReaderPageState extends State<ReaderPage>
                         ],
                         onChanged: (v) => set('turn', v),
                       ),
-                      slider('手动裁边', 'crop', 0, .15),
-                      slider('画面亮度', 'brightness', .15, 1),
-                      slider('护眼暖色', 'warmth', 0, 1),
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        initialValue: options['background'] as String,
-                        decoration: const InputDecoration(
-                          label: LocalizedText('阅读背景'),
+                      slider(
+                        '手动裁边',
+                        'crop',
+                        0,
+                        .15,
+                        formatValue: (v) => '${(v * 100).round()}%',
+                      ),
+                      slider(
+                        '画面亮度',
+                        'brightness',
+                        .15,
+                        1,
+                        formatValue: (v) => '${(v * 100).round()}%',
+                      ),
+                      slider(
+                        '护眼暖色',
+                        'warmth',
+                        0,
+                        1,
+                        formatValue: (v) => '${(v * 100).round()}%',
+                      ),
+                      const SizedBox(height: 8),
+                      const LocalizedText(
+                        '阅读背景',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'theme',
-                            child: LocalizedText('跟随应用'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'ink',
-                            child: LocalizedText('夜墨'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'paper',
-                            child: LocalizedText('纸白'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'sepia',
-                            child: LocalizedText('旧纸'),
-                          ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          for (final swatch in const [
+                            ('theme', '跟随应用', Color(0xffe9e7f3), Color(0xff504878)),
+                            ('ink', '夜墨', Color(0xff111512), Color(0xffd7dfd9)),
+                            ('paper', '纸白', Color(0xfff3f1e9), Color(0xff2c2924)),
+                            ('sepia', '旧纸', Color(0xffdaceb9), Color(0xff4c3d28)),
+                          ])
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
+                                child: GestureDetector(
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    set('background', swatch.$1);
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: RoomMotion.duration(
+                                      c,
+                                      RoomMotion.feedback,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                      horizontal: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: swatch.$3,
+                                      borderRadius: BorderRadius.circular(13),
+                                      border: Border.all(
+                                        color: options['background'] == swatch.$1
+                                            ? readerTheme.colorScheme.primary
+                                            : readerTheme.colorScheme.onSurface
+                                                  .withValues(alpha: .16),
+                                        width: options['background'] == swatch.$1
+                                            ? 2.0
+                                            : .8,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          options['background'] == swatch.$1
+                                              ? Icons.check_circle_rounded
+                                              : Icons.circle_outlined,
+                                          size: 14,
+                                          color: swatch.$4,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        LocalizedText(
+                                          swatch.$2,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: swatch.$4,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
-                        onChanged: (v) => set('background', v),
                       ),
                       if (MediaQuery.disableAnimationsOf(c))
                         automatic
@@ -2425,7 +2592,7 @@ class _ReaderPageState extends State<ReaderPage>
                       ),
                       slider('左侧点击区域', 'leftTapWidth', .12, .4),
                       slider('右侧点击区域', 'rightTapWidth', .12, .4),
-                      SwitchListTile(
+                      ManxiaOpticsSwitchTile(
                         contentPadding: EdgeInsets.zero,
                         title: const LocalizedText('工具栏集中到底部'),
                         value: bottomTools,
@@ -2527,10 +2694,12 @@ class _ReaderPageState extends State<ReaderPage>
                               widget.comic,
                               chapter,
                             );
-                            if (c.mounted) {
-                              ScaffoldMessenger.of(c).showSnackBar(
-                                const SnackBar(
-                                  content: LocalizedText('当前章节已加入下载队列'),
+                            if (mounted) {
+                              showIsland(
+                                ManxiaIslandNotice(
+                                  icon: Icons.download_done_rounded,
+                                  title: '当前章节已加入下载队列',
+                                  subtitle: chapter.title,
                                 ),
                               );
                             }

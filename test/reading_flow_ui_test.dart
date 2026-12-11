@@ -70,12 +70,65 @@ void main() {
           rootBundle.load('assets/fonts/SourceHanSerifCN-Regular.otf'),
         ))
         .load();
-    await (FontLoader(
-      'RoomSans',
-    )..addFont(rootBundle.load('assets/fonts/ManxiaSansSC-Regular.ttf'))).load();
+    await (FontLoader('RoomSans')
+          ..addFont(rootBundle.load('assets/fonts/ManxiaSansSC-Regular.ttf')))
+        .load();
     await (FontLoader(
       'MaterialIcons',
     )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  });
+  testWidgets('detail offers the next unread chapter after the saved chapter', (
+    tester,
+  ) async {
+    final source = _FlowSource();
+    addTearDown(source.close);
+    final library = (await tester.runAsync(fixtures.library))!;
+    addTearDown(library.dispose);
+    Future<void> savePage(int page) async {
+      await tester.runAsync(
+        () => library.save(
+          ReadingRecord(
+            comic: book,
+            chapterPath: '/chapter-2/',
+            chapterTitle: '第2话',
+            page: page,
+            total: 5,
+            updatedAt: page + 1,
+          ),
+        ),
+      );
+    }
+
+    Future<void> openDetail() async {
+      await tester.pumpWidget(
+        _app(
+          DetailPage(
+            key: UniqueKey(),
+            comic: book,
+            library: library,
+            source: source,
+            web: false,
+          ),
+          reduced: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await openDetail();
+    expect(find.text('开始阅读'), findsOneWidget);
+    await savePage(2);
+    await openDetail();
+    expect(find.text('继续 第2话 · 第 3 页'), findsOneWidget);
+    await savePage(4);
+    await openDetail();
+    expect(find.text('阅读下一话 · 第3话'), findsOneWidget);
+    await tester.tap(find.text('阅读下一话 · 第3话'));
+    await tester.pumpAndSettle();
+    final reader = tester.widget<ReaderPage>(find.byType(ReaderPage));
+    expect(reader.chapter.path, '/chapter-3/');
+    expect(library.record(book)?.chapterPath, '/chapter-2/');
+    await tester.pumpWidget(const SizedBox());
   });
   for (final count in [2, 5]) {
     testWidgets('$count books retain distinct detail and continue actions', (

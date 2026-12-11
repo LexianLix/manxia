@@ -21,7 +21,7 @@ extension ReadingProgress on LibraryFeatures {
   bool archived(Comic comic) => meta(comic)['archived'] == true;
 
   Future<void> rememberChapters(Comic comic, Iterable<Chapter> chapters) async {
-    final paths = chapters.map((c) => c.path).toSet().toList();
+    final paths = chapters.map((c) => c.path).toSet();
     if (paths.isEmpty) return;
     final previous = List<String>.from(
       meta(comic)['chapterPaths'] as List? ?? [],
@@ -34,7 +34,7 @@ extension ReadingProgress on LibraryFeatures {
         paths.any((p) => !chapterRead(comic, p));
     await setMeta(comic, {
       'chapterCount': paths.length,
-      'chapterPaths': paths,
+      'chapterPaths': paths.toList(),
       if (revived) 'archived': false,
       if (revived) 'autoArchived': false,
       if (revived) 'status': '在读',

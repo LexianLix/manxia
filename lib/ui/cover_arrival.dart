@@ -31,35 +31,28 @@ class CoverArrival extends StatefulWidget {
 
 class _CoverArrivalState extends State<CoverArrival>
     with SingleTickerProviderStateMixin {
-  late final clock = AnimationController(
-    vsync: this,
-    duration: RoomMotion.cover,
-  );
+  AnimationController? clock;
   bool started = false;
-  void remember() {
-    CoverArrival.markPresented(widget.identity);
-  }
+
+  void remember() => CoverArrival.markPresented(widget.identity);
 
   void prepare() {
     if (!widget.ready) return;
     if (widget.immediate ||
         MediaQuery.disableAnimationsOf(context) ||
         CoverArrival.hasPresented(widget.identity)) {
-      clock.value = 1;
+      clock?.value = 1;
       started = true;
       remember();
     } else if (!started) {
       started = true;
-      clock.forward();
+      final animation = clock ??=
+          AnimationController(vsync: this, duration: RoomMotion.cover)
+            ..addStatusListener((status) {
+              if (status == AnimationStatus.completed) remember();
+            });
+      animation.forward();
     }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    clock.addStatusListener((status) {
-      if (status == AnimationStatus.completed) remember();
-    });
   }
 
   @override
@@ -72,8 +65,7 @@ class _CoverArrivalState extends State<CoverArrival>
   void didUpdateWidget(CoverArrival old) {
     super.didUpdateWidget(old);
     if (old.identity != widget.identity || (old.ready && !widget.ready)) {
-      clock.stop();
-      clock.value = 0;
+      clock?.reset();
       started = false;
     }
     prepare();
@@ -81,29 +73,33 @@ class _CoverArrivalState extends State<CoverArrival>
 
   @override
   void dispose() {
-    clock.dispose();
+    clock?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: clock,
-    child: widget.child,
-    builder: (context, child) {
-      if (!widget.ready) return widget.placeholder;
-      if (clock.value == 1) return child!;
-      final t = RoomMotion.ease.transform(clock.value);
-      return ClipRect(
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            widget.placeholder,
-            Positioned.fill(
-              child: Opacity(opacity: t, child: child!),
-            ),
-          ],
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    if (!widget.ready) return widget.placeholder;
+    final animation = clock;
+    if (animation == null) return widget.child;
+    return AnimatedBuilder(
+      animation: animation,
+      child: widget.child,
+      builder: (context, child) {
+        if (animation.isCompleted) return child!;
+        final t = RoomMotion.ease.transform(animation.value);
+        return ClipRect(
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              widget.placeholder,
+              Positioned.fill(
+                child: Opacity(opacity: t, child: child!),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }

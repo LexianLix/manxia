@@ -8,6 +8,7 @@ import '../data/library.dart';
 import '../data/dm5_source.dart';
 import 'advanced_settings.dart';
 import 'localized_text.dart';
+import 'manxia_motion_kit.dart';
 import 'room_motion.dart';
 import 'appearance_settings.dart';
 import 'smoothness_page.dart';
@@ -211,13 +212,13 @@ class SettingsSection extends StatelessWidget {
                       ),
                     ),
                   ),
-                  SwitchListTile(
+                  ManxiaOpticsSwitchTile(
                     contentPadding: EdgeInsets.zero,
                     title: const LocalizedText('夜间阅读室'),
                     value: library.dark,
                     onChanged: (v) => library.setting('dark', v),
                   ),
-                  SwitchListTile(
+                  ManxiaOpticsSwitchTile(
                     contentPadding: EdgeInsets.zero,
                     title: const LocalizedText('书架动效'),
                     subtitle: const LocalizedText('抽书与页面转场；跟随系统减少动画偏好'),

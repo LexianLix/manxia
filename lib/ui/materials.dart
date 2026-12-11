@@ -10,11 +10,13 @@ class GlassPerformanceScope extends InheritedWidget {
     required this.high,
     this.refraction = true,
     this.blurScale = 1,
+    this.tilt = Offset.zero,
     required super.child,
   });
   final bool high;
   final bool refraction;
   final double blurScale;
+  final Offset tilt;
   static bool refractionOf(BuildContext context) =>
       context
           .dependOnInheritedWidgetOfExactType<GlassPerformanceScope>()
@@ -30,11 +32,17 @@ class GlassPerformanceScope extends InheritedWidget {
           .dependOnInheritedWidgetOfExactType<GlassPerformanceScope>()
           ?.high ??
       true;
+  static Offset tiltOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<GlassPerformanceScope>()
+          ?.tilt ??
+      Offset.zero;
   @override
   bool updateShouldNotify(GlassPerformanceScope old) =>
       old.high != high ||
       old.refraction != refraction ||
-      old.blurScale != blurScale;
+      old.blurScale != blurScale ||
+      old.tilt != tilt;
 }
 
 class MilkGlass extends StatefulWidget {
@@ -124,12 +132,15 @@ class _MilkGlassState extends State<MilkGlass> {
     );
     if (high && !contrast && allowRefraction && shader != null) {
       final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+      final tilt = GlassPerformanceScope.tiltOf(context);
       shader!
         ..setFloat(2, floating ? .94 : (chrome ? .45 : .30))
         ..setFloat(3, widget.radius * pixelRatio)
         ..setFloat(4, floating ? -1 : 0)
         ..setFloat(5, floating ? sigma * pixelRatio : 0)
-        ..setFloat(6, 0);
+        ..setFloat(6, 0)
+        ..setFloat(7, tilt.dx)
+        ..setFloat(8, tilt.dy);
       final refraction = ui.ImageFilter.shader(shader!);
       filter = floating
           ? refraction
@@ -283,12 +294,15 @@ class _GlassLensState extends State<GlassLens> {
       return const SizedBox.shrink();
     }
     final ratio = MediaQuery.devicePixelRatioOf(context);
+    final tilt = GlassPerformanceScope.tiltOf(context);
     shader!
       ..setFloat(2, widget.strength)
       ..setFloat(3, 17 * ratio)
       ..setFloat(4, 1)
       ..setFloat(5, widget.center.dx * ratio)
-      ..setFloat(6, widget.center.dy * ratio);
+      ..setFloat(6, widget.center.dy * ratio)
+      ..setFloat(7, tilt.dx)
+      ..setFloat(8, tilt.dy);
     return ClipPath(
       clipper: widget.clipper,
       child: BackdropFilter(

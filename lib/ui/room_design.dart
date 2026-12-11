@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import 'localized_text.dart';
+import 'manxia_motion_kit.dart';
 import 'materials.dart';
 import 'room_motion.dart';
 
@@ -113,49 +113,19 @@ class RoomTabs<T extends Object> extends StatelessWidget {
     required this.value,
     required this.labels,
     required this.onChanged,
+    this.expand = false,
   });
   final T value;
   final Map<T, String> labels;
   final ValueChanged<T> onChanged;
+  final bool expand;
   @override
-  Widget build(BuildContext context) => CupertinoSlidingSegmentedControl<T>(
+  Widget build(BuildContext context) => ManxiaLensTabs<T>(
     key: MediaQuery.disableAnimationsOf(context) ? ValueKey(value) : null,
-    groupValue: value,
-    onValueChanged: (next) {
-      if (next != null) onChanged(next);
-    },
-    backgroundColor: Theme.of(
-      context,
-    ).colorScheme.primary.withValues(alpha: .08),
-    thumbColor: Theme.of(context).brightness == Brightness.dark
-        ? Theme.of(context).colorScheme.surfaceContainerHigh
-        : Theme.of(context).colorScheme.surfaceContainerLowest,
-    padding: const EdgeInsets.all(4),
-    children: {
-      for (final entry in labels.entries)
-        entry.key: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 36),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13),
-            child: Center(
-              widthFactor: 1,
-              child: LocalizedText(
-                entry.value,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: value == entry.key
-                      ? FontWeight.w600
-                      : FontWeight.w400,
-                  color: value == entry.key
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-        ),
-    },
+    value: value,
+    labels: labels,
+    onChanged: onChanged,
+    expand: expand,
   );
 }
 
