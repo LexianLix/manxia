@@ -41,17 +41,17 @@ void main() {
     gradient = sign(p) * (corner.x > corner.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
   }
 
-  float edge = 1.0 - smoothstep(0.0, max(1.0, radius * .68), -distance);
-  float rim = 1.0 - smoothstep(0.0, max(1.5, radius * .24), -distance);
-  vec2 shift = gradient * edge * edge * uStrength * min(radius, 15.0) / uSize;
-  float dispersionScale = edge * edge * uStrength * 0.24;
+  float edge = 1.0 - smoothstep(0.0, max(1.0, radius * .78), -distance);
+  float rim = 1.0 - smoothstep(0.0, max(2.0, radius * .22), -distance);
+  vec2 shift = gradient * edge * edge * uStrength * min(radius, 22.0) / uSize;
+  float dispWeight = edge * edge * uStrength * 0.65;
 
   if (uLensMode > .5) {
     vec2 delta = point - uLensCenter;
     float relative = clamp(length(delta) / max(uRadius, 1.0), 0.0, 1.0);
     float bend = 1.0 - sqrt(max(0.0, 1.0 - relative * relative));
-    shift = delta * min(bend, .85) * uStrength / uSize;
-    dispersionScale = relative * relative * uStrength * 0.34;
+    shift = delta * min(bend, .92) * (uStrength * 1.25) / uSize;
+    dispWeight = relative * relative * uStrength * 0.85;
   }
 
   #ifdef IMPELLER_TARGET_OPENGLES
@@ -60,28 +60,28 @@ void main() {
 
   bool floating = uLensMode < -.5;
   vec2 samplePoint = uv - shift;
-  vec2 disp = shift * clamp(dispersionScale, 0.0, 0.42);
+  vec2 disp = shift * clamp(dispWeight, 0.0, 0.75);
 
   vec4 c;
   if (floating) {
-    vec2 blurRadius = min(uLensCenter.x, 20.0) / uSize;
+    vec2 blurRadius = min(uLensCenter.x, 22.0) / uSize;
     vec4 center = frost(samplePoint, blurRadius);
     float r = sampleBackdrop(samplePoint + disp).r;
     float b = sampleBackdrop(samplePoint - disp).b;
-    c = vec4(mix(center.r, r, .32 * edge), center.g, mix(center.b, b, .32 * edge), center.a);
+    c = vec4(mix(center.r, r, .58 * edge), center.g, mix(center.b, b, .58 * edge), center.a);
   } else {
     float r = sampleBackdrop(samplePoint + disp).r;
     vec4 g = sampleBackdrop(samplePoint);
     float b = sampleBackdrop(samplePoint - disp).b;
-    c = vec4(mix(g.r, r, .45), g.g, mix(g.b, b, .45), g.a);
+    c = vec4(mix(g.r, r, .68), g.g, mix(g.b, b, .68), g.a);
   }
 
-  vec2 lightDir = normalize(vec2(-.58 + uTilt.x * .42, -1.0 + uTilt.y * .32));
+  vec2 lightDir = normalize(vec2(-.55 + uTilt.x * .52, -1.0 + uTilt.y * .42));
   float spec = max(0.0, dot(gradient, lightDir));
   float counterSpec = max(0.0, dot(gradient, -lightDir));
-  float fresnel = edge * spec * (floating ? .16 : .085);
-  float crispRim = rim * pow(spec, 2.2) * (floating ? .22 : .10);
-  float caustic = rim * pow(counterSpec, 2.5) * (floating ? .07 : .03);
+  float fresnel = edge * spec * (floating ? .24 : .12);
+  float crispRim = rim * pow(spec, 1.9) * (floating ? .34 : .16);
+  float caustic = rim * pow(counterSpec, 2.2) * (floating ? .11 : .05);
 
   fragColor = vec4(clamp(c.rgb + fresnel + crispRim + caustic, 0.0, 1.0), c.a);
 }

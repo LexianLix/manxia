@@ -65,7 +65,7 @@ void main() {
           isTrue,
           reason: 'small reversals must not flash the dock open',
         );
-        await tester.tap(find.byTooltip('展开导航 · 书架'));
+        await tester.tap(find.byTooltip('展开导航 · 书房'));
         await tester.pumpAndSettle();
         expect(tester.getRect(dock), expanded);
         await tester.drag(find.byType(ListView), const Offset(0, -200));
@@ -89,7 +89,7 @@ void main() {
         await tester.fling(find.byType(ListView), const Offset(0, -250), 3000);
         await tester.pump(const Duration(milliseconds: 300));
         expect(chrome.value, isTrue);
-        await tester.tap(find.byTooltip('展开导航 · 书架'));
+        await tester.tap(find.byTooltip('展开导航 · 书房'));
         await tester.pumpAndSettle();
         expect(
           chrome.value,

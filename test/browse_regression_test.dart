@@ -61,7 +61,7 @@ void main() {
       await tester.pumpAndSettle();
       Finder label(String value) =>
           find.byWidgetPredicate((w) => w is LocalizedText && w.data == value);
-      await tester.tap(label('全部漫画'));
+      await tester.tap(label('全部作品'));
       await tester.pumpAndSettle();
       int mountedBooks() =>
           tester.widgetList<BookLink>(find.byType(BookLink)).length;
@@ -93,9 +93,9 @@ void main() {
       expect(viewport.offset, closeTo(1600, 1));
       viewport.jumpTo(0);
       await tester.pumpAndSettle();
-      await tester.tap(label('逛一逛'));
+      await tester.tap(label('精选'));
       await tester.pumpAndSettle();
-      await tester.tap(label('全部漫画'));
+      await tester.tap(label('全部作品'));
       await tester.pumpAndSettle();
       expect(
         source.catalogCalls,

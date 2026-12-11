@@ -76,7 +76,7 @@ void main() {
       final gesture = await tester.startGesture(
         tester.getCenter(find.text('Library')),
       );
-      await gesture.moveTo(tester.getCenter(find.byTooltip('Settings')));
+      await gesture.moveTo(tester.getCenter(find.byTooltip('Me')));
       await tester.pump(const Duration(milliseconds: 60));
       update(() => ids = [3, 0, 4]);
       await tester.pump();

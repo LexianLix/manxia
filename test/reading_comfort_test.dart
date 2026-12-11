@@ -70,6 +70,11 @@ void main() {
       await tester.runAsync(() async {
         library = await fixtures.library();
         await library.setOption('warmNextChapter', false);
+        await library.setReaderOption(
+          library.samples.first,
+          'showChapterSwitchToast',
+          true,
+        );
         await cacheReaderImages(library);
       });
       final source = Dm5Source(
@@ -117,7 +122,7 @@ void main() {
     },
   );
   testWidgets(
-    'one-hand preset moves chrome down without changing the reading viewport',
+    'streamlined 1-screen reader settings changes background without moving viewport',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -156,26 +161,14 @@ void main() {
       final viewport = tester.getRect(find.byType(PageView).first);
       await tester.tap(find.byTooltip(translate('阅读设置', const Locale('en'))));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.text(translate('手势与工具栏', const Locale('en'))),
-      );
-      await tester.tap(find.text(translate('手势与工具栏', const Locale('en'))));
-      await tester.pumpAndSettle();
-      final selector = find.byWidgetPredicate(
-        (w) => w is DropdownButtonFormField<String> && w.initialValue == 'auto',
-      );
-      tester.widget<DropdownButtonFormField<String>>(selector).onChanged!(
-        'left',
-      );
+      await tester.tap(find.text(translate('旧纸', const Locale('en'))));
       await tester.pumpAndSettle();
       Navigator.of(tester.element(find.byType(ReaderPage))).pop();
       await tester.pumpAndSettle();
       expect(tester.getRect(find.byType(PageView).first), viewport);
       expect(
-        tester
-            .getCenter(find.byTooltip(translate('返回目录', const Locale('en'))))
-            .dy,
-        greaterThan(422),
+        library.readerOptions(library.samples.first)['background'],
+        'sepia',
       );
       expect(library.record(library.samples.first)!.page, 0);
       expect(tester.takeException(), isNull);

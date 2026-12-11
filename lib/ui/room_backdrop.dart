@@ -46,7 +46,28 @@ class _RoomBackdropState extends State<RoomBackdrop> {
                   future: bytes,
                   builder: (_, snapshot) {
                     final data = key == null ? null : snapshot.data;
-                    if (data == null) return const SizedBox.expand();
+                    if (data == null) {
+                      return DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            center: const Alignment(0, -1.15),
+                            radius: 1.35,
+                            colors: dark
+                                ? [
+                                    scheme.primary.withValues(alpha: .16),
+                                    const Color(0xff16171E),
+                                    scheme.surface,
+                                  ]
+                                : [
+                                    const Color(0xffEFE5D6),
+                                    const Color(0xffF4EFE6),
+                                    scheme.surface,
+                                  ],
+                            stops: const [0, .42, 1],
+                          ),
+                        ),
+                      );
+                    }
                     Widget image = Image.memory(
                       data,
                       key: ValueKey(key),

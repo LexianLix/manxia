@@ -15,7 +15,7 @@ class RoomAppearance {
             : const <String, dynamic>{},
       );
   final Map<String, dynamic> values;
-  static const defaultSeed = Color(0xff555184);
+  static const defaultSeed = Color(0xff9E4735);
   String? get wallpaper =>
       values['wallpaper'] is String &&
           RegExp(r'^[a-f0-9]{64}$').hasMatch(values['wallpaper'])
@@ -35,9 +35,8 @@ class RoomAppearance {
       : defaultSeed;
 
   static Color surface(Color seed, bool dark) {
-    // Artwork supplies the colour; the reading surface stays neutral even
-    // when a wallpaper's accent is green, pink or strongly saturated.
-    return dark ? const Color(0xff191821) : const Color(0xfff6f5fa);
+    // Warm art-gallery paper in light mode, deep obsidian ink in dark mode.
+    return dark ? const Color(0xff0F1014) : const Color(0xffF7F4EE);
   }
 }
 

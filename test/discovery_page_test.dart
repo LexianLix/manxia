@@ -76,9 +76,9 @@ void main() {
     await tester.runAsync(() async {
       state = await library(values: {'demo': true});
     });
-    await tester.pumpWidget(ManxiaApp(library: withLegacyNavigation(state)));
+    await tester.pumpWidget(ManxiaApp(library: state));
     await tester.pumpAndSettle();
-    expect(find.text('书架，等你放上第一本漫画'), findsOneWidget);
+    expect(find.text('书库暂无漫画'), findsOneWidget);
     expect(find.text('演示书架'), findsNothing);
     expect(find.text('下一段故事'), findsNothing);
     for (final comic in state.samples) {
@@ -280,28 +280,10 @@ void main() {
         await capture(tester, key, 'daily-full-390');
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
-        tester
-            .widget<CustomScrollView>(
-              find.byKey(const PageStorageKey('discovery-scroll')),
-            )
-            .controller!
-            .jumpTo(0);
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(
-          find.byKey(const ValueKey('discovery-options')),
-        );
-        await tester.tap(find.byKey(const ValueKey('discovery-options')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('完整榜单'));
-        await tester.pumpAndSettle();
-        await capture(tester, key, 'ranking-390');
-        expect(tester.takeException(), isNull);
-        await tester.tap(find.byType(BackButton));
-        await tester.pumpAndSettle();
       }
-      await tester.tap(find.text('书架').hitTestable().first);
+      await tester.tap(find.text('书房').hitTestable().first);
       await tester.pumpAndSettle();
-      expect(find.text('书架，等你放上第一本漫画'), findsOneWidget);
+      expect(find.text('书库暂无漫画'), findsOneWidget);
       await capture(tester, key, 'empty-shelf-${width.toInt()}');
       expect(tester.takeException(), isNull);
       if (width == 390) {
@@ -315,7 +297,7 @@ void main() {
           expect(restored.favorites, hasLength(7));
         });
         await tester.pumpAndSettle();
-        expect(find.text('书架，等你放上第一本漫画'), findsNothing);
+        expect(find.text('书库暂无漫画'), findsNothing);
         await tester.runAsync(() async {
           await Future<void>.delayed(const Duration(milliseconds: 180));
         });

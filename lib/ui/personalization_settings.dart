@@ -19,11 +19,11 @@ List<int> navigationIds(Library library) {
       raw.toSet().length == raw.length) {
     return List<int>.from(raw);
   }
-  return [6, 0, 1];
+  return [0, 1, 3];
 }
 
 int defaultStartTab(Library library) =>
-    navigationIds(library).contains(6) ? 6 : 0;
+    navigationIds(library).contains(0) ? 0 : navigationIds(library).first;
 
 class PersonalizationSettings extends StatelessWidget {
   const PersonalizationSettings({

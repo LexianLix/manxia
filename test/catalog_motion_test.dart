@@ -37,7 +37,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('章节目录'));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -280));
       await tester.pumpAndSettle();
       expect(find.text('第1话'), findsOneWidget);
       int rendered() => tester

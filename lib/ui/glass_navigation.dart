@@ -18,14 +18,14 @@ class RoomDestination {
 }
 
 const roomDestinations = [
-  RoomDestination(0, '书架', Icons.auto_stories_outlined, Icons.auto_stories),
+  RoomDestination(0, '书房', Icons.auto_stories_outlined, Icons.auto_stories),
   RoomDestination(1, '发现', CupertinoIcons.compass, CupertinoIcons.compass_fill),
   RoomDestination(2, '足迹', CupertinoIcons.clock, CupertinoIcons.clock_fill),
   RoomDestination(
     3,
-    '设置',
-    CupertinoIcons.slider_horizontal_3,
-    CupertinoIcons.slider_horizontal_3,
+    '我的',
+    CupertinoIcons.person_crop_circle,
+    CupertinoIcons.person_crop_circle_fill,
   ),
   RoomDestination(
     4,
@@ -39,7 +39,7 @@ const roomDestinations = [
     CupertinoIcons.square_grid_2x2,
     CupertinoIcons.square_grid_2x2_fill,
   ),
-  RoomDestination(6, '主页', CupertinoIcons.house, CupertinoIcons.house_fill),
+  RoomDestination(6, '书房', CupertinoIcons.house, CupertinoIcons.house_fill),
   RoomDestination(
     7,
     '统计',

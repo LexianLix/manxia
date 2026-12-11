@@ -95,7 +95,7 @@ class _ManxiaAppState extends State<ManxiaApp> {
       ),
       child: AdaptiveGlass(
         high: library.option<String>('quality', 'high') == 'high',
-        tiltEnabled: library.motion && library.option<bool>('tilt', false),
+        tiltEnabled: library.motion && library.option<bool>('tilt', true),
         child: CompanionScope(
           library: library,
           child: RoomBackdrop(library: library, child: child!),
@@ -131,7 +131,7 @@ class _ManxiaAppState extends State<ManxiaApp> {
           (appearance.wallpaper == null || !appearance.follow) &&
               theme['seed'] == null &&
               !library.option<bool>('highContrast', false)
-          ? (dark ? const Color(0xffd5caff) : const Color(0xff504878))
+          ? (dark ? const Color(0xffE68A73) : const Color(0xff9E4735))
           : null,
       brightness: dark ? Brightness.dark : Brightness.light,
       surface: appearance.wallpaper != null && appearance.follow

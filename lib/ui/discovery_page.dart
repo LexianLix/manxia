@@ -20,7 +20,6 @@ import 'source_browser.dart';
 import 'discovery_collection.dart';
 import 'book_link.dart';
 import 'book_object.dart';
-import 'cover_atmosphere.dart';
 import 'retained_sections.dart';
 import 'content_handoff.dart';
 import 'room_motion.dart';
@@ -166,12 +165,12 @@ class _DiscoveryPageState extends State<DiscoveryPage>
         )
       : ComicGrid(
           horizontal: true,
-          discoveryActions: true,
-          books: books.take(6).toList(),
+          discoveryActions: false,
+          books: books.take(8).toList(),
           library: widget.library,
           web: widget.web,
           onOpen: widget.onOpen,
-          minItemWidth: 106,
+          minItemWidth: 126,
         );
 
   Widget featuredComic(Comic comic, {int index = 0, int total = 1}) => BookLink(
@@ -179,136 +178,197 @@ class _DiscoveryPageState extends State<DiscoveryPage>
     comic: comic,
     web: widget.web,
     onOpen: widget.onOpen,
-    cover: ComicCover(comic, web: widget.web, cacheWidth: 320),
+    cover: ComicCover(comic, web: widget.web, cacheWidth: 640, fit: BoxFit.cover),
     builder: (cover, open) {
-      final scheme = Theme.of(context).colorScheme;
-      final dark = scheme.brightness == Brightness.dark;
-      return RoomCoverPanel(
-        onTap: open,
-        onLongPress: () => showDiscoveryInterest(context, widget.library, comic),
-        background: comic.cover.isEmpty
-            ? null
-            : CoverAtmosphere(
-                url: comic.cover,
-                web: widget.web,
-                coverWidth: 320,
-                motion: widget.library.motion,
-              ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              ManxiaInteractiveBook3D(
-                width: MediaQuery.textScalerOf(context).scale(14) > 18
-                    ? 84
-                    : 104,
-                height: MediaQuery.textScalerOf(context).scale(14) > 18
-                    ? 116
-                    : 144,
-                radius: 13,
-                enabled: widget.library.motion,
-                child: cover,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (total > 1)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surface.withValues(
-                              alpha: dark ? .55 : .78,
-                            ),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: scheme.onSurface.withValues(alpha: .10),
-                              width: .6,
-                            ),
-                          ),
-                          child: ManxiaOdometerText(
-                            '${(index + 1).toString().padLeft(2, '0')} / ${total.toString().padLeft(2, '0')}',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.primary,
-                            ),
-                          ),
+      final highContrast = MediaQuery.highContrastOf(context);
+      final fg = highContrast
+          ? Theme.of(context).colorScheme.onSurface
+          : Colors.white;
+      return Container(
+        height: 304,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .22),
+              blurRadius: 26,
+              offset: const Offset(0, 14),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: Material(
+            color: const Color(0xff1A1A20),
+            child: InkWell(
+              onTap: open,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  cover,
+                  if (!highContrast)
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Color(0x28000000),
+                            Color(0x14000000),
+                            Color(0xB80F0E12),
+                            Color(0xEB0D0C10),
+                          ],
+                          stops: [0, .34, .72, 1],
                         ),
                       ),
-                    Text(
-                      comic.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontFamily: 'ArchiveSerif',
-                        fontSize: 20,
-                        height: 1.25,
+                    )
+                  else
+                    ColoredBox(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surface.withValues(alpha: .85),
+                    ),
+                  if (total > 1)
+                    Positioned(
+                      top: 16,
+                      right: 16,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: .42),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: .22),
+                            width: .7,
+                          ),
+                        ),
+                        child: ManxiaOdometerText(
+                          '${(index + 1).toString().padLeft(2, '0')} / ${total.toString().padLeft(2, '0')}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
                     ),
-                    if (comic.author.isNotEmpty || comic.tags.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        [
-                          if (comic.author.isNotEmpty) comic.author,
-                          ...comic.tags.take(2),
-                        ].join(' · '),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: small(context),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withValues(
-                          alpha: dark ? .24 : .12,
+                  Positioned(
+                    left: 20,
+                    right: 20,
+                    bottom: 20,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (comic.tags.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                for (final tag in comic.tags.take(2))
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: fg.withValues(alpha: .16),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: fg.withValues(alpha: .22),
+                                        width: .6,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      tag,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: fg,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        Text(
+                          comic.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                fontFamily: 'ArchiveSerif',
+                                fontSize: 23,
+                                height: 1.22,
+                                fontWeight: FontWeight.w700,
+                                color: fg,
+                              ),
                         ),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: scheme.primary.withValues(alpha: .22),
-                          width: .7,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: LocalizedText(
-                              '翻开看看',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.primary,
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                comic.author.isNotEmpty
+                                    ? comic.author
+                                    : comic.latest,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: fg.withValues(alpha: .80),
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 5),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 15,
-                            color: scheme.primary,
-                          ),
-                        ],
-                      ),
+                            const SizedBox(width: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: highContrast
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Colors.white.withValues(alpha: .94),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  LocalizedText(
+                                    '翻开看看',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: highContrast
+                                          ? Colors.white
+                                          : const Color(0xff1A1A20),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 14,
+                                    color: highContrast
+                                        ? Colors.white
+                                        : const Color(0xff1A1A20),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -632,9 +692,6 @@ class _DiscoveryPageState extends State<DiscoveryPage>
     final picks = !canPersonalize
         ? dailyPicks(expanded, day)
         : expanded.forYou(liked, count: pool.length);
-    final rankName = snapshot.ranks.containsKey('人气')
-        ? '人气'
-        : snapshot.ranks.keys.firstOrNull;
     final niche = explore.outsideCharts;
     final outside = explore.filter(
       niche.values.expand((e) => e),
@@ -672,59 +729,19 @@ class _DiscoveryPageState extends State<DiscoveryPage>
             child: RoomPageHeading(
               title: '发现',
               actions: [
-                PopupMenuButton<String>(
+                IconButton(
                   key: const ValueKey('discovery-options'),
-                  popUpAnimationStyle: RoomMotion.sheet(context),
-                  tooltip: translate('发现选项', Localizations.localeOf(context)),
-                  icon: const Icon(Icons.more_horiz, size: 21),
-                  onSelected: (value) async {
-                    await popupRoute?.completed;
-                    if (!mounted || !context.mounted) return;
-                    if (value == 'preferences') {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              DiscoveryPreferencesPage(library: widget.library),
-                        ),
-                      );
-                    }
-                    if (value == 'refresh') {
-                      if (pending != null) {
-                        applyPending();
-                      } else {
-                        refresh();
-                      }
-                    }
-                    if (value == 'rank' && rankName != null) {
-                      showRankings(snapshot);
-                    }
-                    if (value == 'lists') showBooklists(snapshot);
-                  },
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: 'preferences',
-                      child: Builder(
-                        builder: (c) {
-                          popupRoute = ModalRoute.of(c);
-                          return const LocalizedText('发现偏好');
+                  tooltip: translate('刷新发现页', Localizations.localeOf(context)),
+                  onPressed: refreshing
+                      ? null
+                      : () {
+                          if (pending != null) {
+                            applyPending();
+                          } else {
+                            refresh();
+                          }
                         },
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'refresh',
-                      child: LocalizedText(pending != null ? '查看新内容' : '刷新发现页'),
-                    ),
-                    PopupMenuItem(
-                      value: 'rank',
-                      enabled: rankName != null,
-                      child: const LocalizedText('完整榜单'),
-                    ),
-                    const PopupMenuItem(
-                      value: 'lists',
-                      child: LocalizedText('主题书单'),
-                    ),
-                  ],
+                  icon: const Icon(Icons.refresh_rounded, size: 21),
                 ),
               ],
             ),
@@ -732,7 +749,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
           const SizedBox(height: 6),
           InkWell(
             key: const ValueKey('open-comic-search'),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(22),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => ComicSearchPage(
@@ -747,14 +764,18 @@ class _DiscoveryPageState extends State<DiscoveryPage>
               decoration: BoxDecoration(
                 color: Theme.of(
                   context,
-                ).colorScheme.surfaceContainerLowest.withValues(alpha: .92),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Theme.of(context).dividerColor),
+                ).colorScheme.surfaceContainerLowest.withValues(alpha: .90),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: .09),
+                ),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               child: Row(
                 children: [
-                  Icon(Icons.search, size: 20, color: quiet(context)),
+                  Icon(Icons.search_rounded, size: 20, color: quiet(context)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: LocalizedText(
@@ -766,28 +787,24 @@ class _DiscoveryPageState extends State<DiscoveryPage>
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          SingleChildScrollView(
+          const SizedBox(height: 14),
+          KeyedSubtree(
             key: tabsKey,
-            scrollDirection: Axis.horizontal,
             child: RoomTabs<String>(
-              value: tab,
-              labels: const {'逛一逛': '逛一逛', '全部漫画': '全部漫画', '收藏更新': '收藏更新'},
+              expand: true,
+              value: tab == '全部漫画' ? '全部漫画' : '逛一逛',
+              labels: const {'逛一逛': '精选', '全部漫画': '全部作品'},
               onChanged: selectTab,
             ),
           ),
-          if (error != null || pending != null || snapshot.cached)
+          if (error != null || pending != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Row(
                 children: [
                   Expanded(
                     child: LocalizedText(
-                      pending != null
-                          ? '发现页有新内容，当前列表已保留'
-                          : error != null
-                          ? '刷新失败，已保留当前目录'
-                          : '正在浏览离线目录',
+                      pending != null ? '发现页有新内容，当前列表已保留' : '刷新失败，已保留当前目录',
                       style: small(context),
                     ),
                   ),
@@ -804,7 +821,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
                 ],
               ),
             ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
         ],
         RetainedSections(
           index: tab,
@@ -847,11 +864,6 @@ class _DiscoveryPageState extends State<DiscoveryPage>
                   ),
                   const SizedBox(height: 20),
                 ],
-                _sectionTitle(
-                  !canPersonalize ? '今天想看什么' : '为你挑选',
-                  !canPersonalize ? '从这里开始，遇见下一本' : '参考你的收藏与阅读记录',
-                  () => openCollection('为你挑选', picks),
-                ),
                 if (picks.isNotEmpty) ...[
                   _SpotlightCarousel(
                     books: picks.take(4).toList(),
@@ -859,49 +871,21 @@ class _DiscoveryPageState extends State<DiscoveryPage>
                         featuredComic(comic, index: idx, total: total),
                   ),
                   if (picks.length > 1) ...[
-                    const SizedBox(height: 14),
-                    preview(picks.skip(1).take(5).toList()),
+                    const SizedBox(height: 24),
+                    _sectionTitle(
+                      !canPersonalize ? '今天想看什么' : '为你挑选',
+                      !canPersonalize ? '从这里开始，遇见下一本' : '根据你的阅读口味挑选',
+                      () => openCollection('为你挑选', picks),
+                    ),
+                    preview(picks.skip(1).take(6).toList()),
                   ],
                 ] else
                   preview(picks),
-                if (!canPersonalize)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => widget.library.setOption(
-                        'dailyEdition',
-                        widget.library.option<int>('dailyEdition', 0) + 1,
-                      ),
-                      icon: const Icon(Icons.refresh, size: 16),
-                      label: const LocalizedText('换一组'),
-                    ),
-                  ),
-                if (nichePreview.isNotEmpty) ...[
-                  const SizedBox(height: 26),
-                  _sectionTitle(
-                    '小众精选',
-                    '来自书源推荐栏目 · 当前榜单之外',
-                    () => openCollection('小众精选', nicheBooks),
-                  ),
-                  for (final book in nichePreview)
-                    nicheRow(
-                      book,
-                      niche.entries
-                          .firstWhere(
-                            (e) => e.value.any(
-                              (b) =>
-                                  b.path == book.path &&
-                                  b.sourceId == book.sourceId,
-                            ),
-                          )
-                          .key,
-                    ),
-                ],
                 if (freshPreview.isNotEmpty) ...[
                   const SizedBox(height: 26),
                   _sectionTitle(
                     '最近值得看看',
-                    '从书源更新与当前目录继续发现',
+                    '近期更新与热门作品',
                     () => openCollection(
                       '最近值得看看',
                       fresh,

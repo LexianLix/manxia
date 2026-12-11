@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:manxia/main.dart';
 import 'package:manxia/ui/localized_text.dart';
 import 'package:manxia/data/library.dart';
-import 'support/legacy_navigation.dart';
 
 void main() {
   for (final locale in [const Locale('en'), const Locale('zh', 'TW')]) {
@@ -27,21 +26,19 @@ void main() {
         await library.setOption('textScale', 1.5);
         await library.setOption('highContrast', true);
       });
-      await tester.pumpWidget(
-        ManxiaApp(library: withLegacyNavigation(library)),
-      );
+      await tester.pumpWidget(ManxiaApp(library: library));
       await tester.pumpAndSettle();
-      expect(find.text(translate('书架', locale)), findsWidgets);
+      expect(find.text(translate('书房', locale)), findsWidgets);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byTooltip(translate('设置', locale)));
+      await tester.tap(find.byTooltip(translate('我的', locale)));
       await tester.pumpAndSettle();
-      expect(find.text(translate('偏好设置', locale)), findsOneWidget);
+      expect(find.text(translate('我的', locale)), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
   }
   for (final width in [390.0, 754.0, 1440.0]) {
-    testWidgets('shelf and preferences fit a $width pixel viewport', (
+    testWidgets('bookroom and preferences fit a $width pixel viewport', (
       tester,
     ) async {
       tester.view.physicalSize = Size(width, 900);
@@ -57,33 +54,21 @@ void main() {
           await library.toggle(book);
         }
       });
-      await tester.pumpWidget(
-        ManxiaApp(library: withLegacyNavigation(library)),
-      );
+      await tester.pumpWidget(ManxiaApp(library: library));
       await tester.pumpAndSettle();
-      expect(find.text('演示书架'), findsNothing);
       expect(library.favorites, hasLength(7));
-      expect(tester.takeException(), isNull);
-      await tester.tap(find.byTooltip('下一本'));
+      expect(find.byKey(const ValueKey('grid-shelf')), findsOneWidget);
+      await tester.tap(find.text('3D 书脊'));
       await tester.pumpAndSettle();
-      expect(find.text('02 / 07'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.tap(find.byTooltip('整理书架'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('切换封面网格'));
-      await tester.pumpAndSettle();
-      expect(library.grid, true);
-      expect(tester.takeException(), isNull);
-      await tester.tap(find.text('设置'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('外观与动效'));
+      expect(find.byKey(const ValueKey('cabinet-shelf')), findsOneWidget);
+      await tester.tap(find.text('我的').hitTestable().first);
       await tester.pumpAndSettle();
       expect(find.text('夜间阅读室'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.tap(find.byType(Switch).at(1));
+      await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
       expect(library.dark, true);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
     });
   }
 }

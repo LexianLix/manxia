@@ -115,7 +115,7 @@ void main() {
     );
   }
   testWidgets(
-    'updates appear on the shelf without calendar or redundant download actions',
+    'updates appear on the bookroom cover badge without redundant calendar clutter',
     (tester) async {
       late Library library;
       await tester.runAsync(() async {
@@ -127,20 +127,15 @@ void main() {
           'checkedAt': DateTime.now().millisecondsSinceEpoch,
         };
       });
-      await tester.pumpWidget(
-        ManxiaApp(library: withLegacyNavigation(library)),
-      );
+      await tester.pumpWidget(ManxiaApp(library: library));
       await tester.pumpAndSettle();
       expect(find.byTooltip('追漫日历'), findsNothing);
-      expect(find.text('有更新 1'), findsOneWidget);
+      expect(find.text('新'), findsOneWidget);
       expect(find.text('有更新 · 第2话'), findsWidgets);
       await library.markUpdatesRead([fixtures.comic.path]);
       await tester.pumpAndSettle();
-      expect(find.text('有更新 1'), findsNothing);
+      expect(find.text('新'), findsNothing);
       expect(library.contains(fixtures.comic), true);
-      await tester.tap(find.byTooltip('下载'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('刷新任务'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       library.dispose();
     },

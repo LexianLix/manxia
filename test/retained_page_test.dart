@@ -3,11 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:manxia/data/library.dart';
 import 'package:manxia/main.dart';
-import 'support/legacy_navigation.dart';
 
 void main() {
   testWidgets(
-    'returning to the shelf preserves its scene instead of loading it again',
+    'returning to the bookroom preserves selected shelf mode instead of resetting',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -22,26 +21,17 @@ void main() {
           await library.toggle(book);
         }
       });
-      await tester.pumpWidget(
-        ManxiaApp(library: withLegacyNavigation(library)),
-      );
+      await tester.pumpWidget(ManxiaApp(library: library));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('下一本'));
+      await tester.tap(find.text('3D 书脊'));
       await tester.pumpAndSettle();
-      expect(find.text('02 / 07'), findsOneWidget);
-      await tester.tap(find.text('设置'));
+      expect(find.byKey(const ValueKey('cabinet-shelf')), findsOneWidget);
+      await tester.tap(find.byTooltip('我的'));
       await tester.pumpAndSettle();
-      expect(find.text('WebDAV 同步'), findsNothing);
-      await tester.tap(find.text('备份与同步'));
+      expect(find.text('漫画源与备份'), findsOneWidget);
+      await tester.tap(find.byTooltip('书房'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('WebDAV 同步'));
-      await tester.pumpAndSettle();
-      expect(find.text('WebDAV 同步'), findsOneWidget);
-      Navigator.of(tester.element(find.text('WebDAV 同步'))).pop();
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('书架'));
-      await tester.pumpAndSettle();
-      expect(find.text('02 / 07'), findsOneWidget);
+      expect(find.byKey(const ValueKey('cabinet-shelf')), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

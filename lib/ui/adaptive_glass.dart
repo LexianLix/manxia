@@ -49,30 +49,43 @@ class _AdaptiveGlassState extends State<AdaptiveGlass>
   }
 
   void syncTilt(bool enabled) {
-    final allow = enabled && !kIsWeb;
+    final mobile =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS) &&
+        WidgetsBinding.instance.runtimeType.toString() ==
+            'WidgetsFlutterBinding';
+    final allow = enabled && mobile;
     if (allow == tiltListening) return;
     tiltListening = allow;
-    tiltSub?.cancel();
+    final old = tiltSub;
     tiltSub = null;
+    if (old != null) {
+      unawaited(old.cancel().catchError((Object _) {}));
+    }
     if (allow) {
-      tiltSub =
-          accelerometerEventStream(
-            samplingPeriod: SensorInterval.uiInterval,
-          ).listen((e) {
-            if (!mounted || !tiltListening) return;
-            final next = Offset(
-              (e.x / 6).clamp(-1.0, 1.0),
-              (e.y / 6).clamp(-1.0, 1.0),
-            );
-            final prev = tilt.value;
-            final smooth = Offset(
-              prev.dx + (next.dx - prev.dx) * .18,
-              prev.dy + (next.dy - prev.dy) * .18,
-            );
-            if ((smooth - prev).distanceSquared > .0004) {
-              tilt.value = smooth;
-            }
-          }, onError: (_) {});
+      try {
+        tiltSub =
+            accelerometerEventStream(
+              samplingPeriod: SensorInterval.uiInterval,
+            ).listen((e) {
+              if (!mounted || !tiltListening) return;
+              final next = Offset(
+                (e.x / 6).clamp(-1.0, 1.0),
+                (e.y / 6).clamp(-1.0, 1.0),
+              );
+              final prev = tilt.value;
+              final smooth = Offset(
+                prev.dx + (next.dx - prev.dx) * .18,
+                prev.dy + (next.dy - prev.dy) * .18,
+              );
+              if ((smooth - prev).distanceSquared > .0004) {
+                tilt.value = smooth;
+              }
+            }, onError: (_) {});
+      } catch (_) {
+        tiltListening = false;
+      }
     } else if (tilt.value != Offset.zero) {
       tilt.value = Offset.zero;
     }

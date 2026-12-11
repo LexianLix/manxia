@@ -44,6 +44,7 @@ import 'room_home.dart';
 import 'source_browser.dart';
 import 'cabinet_shelf.dart';
 import 'materials.dart';
+import 'manxia_motion_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 Color quiet(BuildContext c) =>
@@ -508,14 +509,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                               onReadUpdate: readUpdates,
                                             ),
                                           )
-                                        : page == 6
-                                        ? homeCatalog()
-                                        : page == 0 &&
-                                              (ids.contains(6) ||
-                                                  widget.library.options
-                                                      .containsKey(
-                                                        'shelfPresentation',
-                                                      ))
+                                        : page == 6 || page == 0
                                         ? _libraryScroll(compact, wide)
                                         : BrowseEdges(
                                             child: SingleChildScrollView(
@@ -560,22 +554,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: 12,
-                child: Align(
-                  alignment: Alignment.bottomRight,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 380),
-                    child: CompanionFeedback(
-                      library: widget.library,
-                      onShelf: () => navigate(0),
-                      onUpdates: showUpdates,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
           bottomNavigationBar: wide ? null : _dock(ids),
@@ -591,16 +569,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       anchors: {0: shelfAnchor(widget.library)},
       selectedIndex: math.max(0, ids.indexOf(tab)),
       destinations: ids
-          .map(
-            (id) => id == 0 && ids.contains(6)
-                ? const RoomDestination(
-                    0,
-                    '书库',
-                    Icons.auto_stories_outlined,
-                    Icons.auto_stories,
-                  )
-                : roomDestinations[id],
-          )
+          .map((id) => roomDestinations[id])
           .toList(),
       onSelected: (index) => navigate(ids[index]),
       liquid: widget.library.option<bool>('liquidNavigation', true),
@@ -971,33 +940,20 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   Widget _libraryView(double width) {
     final library = widget.library;
     final theme = Theme.of(context);
-    final archived = library.option<bool>('showArchived', false);
-    final books = library.books
-        .where((b) => library.archived(b) == archived)
-        .toList();
-    final groups = {
-      for (final book in books)
-        if (library.meta(book)['group'] case final String name
-            when name.isNotEmpty)
-          name,
-    };
-    final group = groups.contains(shelfGroup) ? shelfGroup : null;
-    final layout = library.option<String>(
-      'shelfPresentation',
-      library.grid ? 'grid' : 'cabinet',
-    );
+    final scheme = theme.colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final books = library.books.where((b) => !library.archived(b)).toList();
+    final savedLayout = library.option<String>('shelfPresentation', 'grid');
+    final layout = savedLayout == 'cabinet' ? 'cabinet' : 'grid';
     final query = shelfQuery.text.trim().toLowerCase();
-    final visible = books.where((book) {
-      if (group != null && library.meta(book)['group'] != group) return false;
-      if (!'${book.title} ${book.author}'.toLowerCase().contains(query)) {
-        return false;
-      }
-      return switch (shelfFilter) {
-        'reading' => library.shelfRecord(book) != null,
-        'updates' => library.updates[book.path]?['changed'] == true,
-        _ => true,
-      };
-    }).toList();
+    final visible = query.isEmpty
+        ? books
+        : books
+              .where(
+                (book) =>
+                    '${book.title} ${book.author}'.toLowerCase().contains(query),
+              )
+              .toList();
 
     return SliverMainAxisGroup(
       slivers: [
@@ -1009,189 +965,156 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 children: [
                   Expanded(
                     child: LocalizedText(
-                      archived ? '归档书架' : '书库',
+                      '漫匣',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.headlineMedium?.copyWith(
+                      style: theme.textTheme.headlineLarge?.copyWith(
                         fontFamily: 'ArchiveSerif',
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.5,
                       ),
                     ),
                   ),
                   IconButton(
                     tooltip: translate(
-                      '在书架中搜索',
+                      '搜索漫画',
                       Localizations.localeOf(context),
                     ),
-                    onPressed: () => setState(() {
-                      shelfSearch = !shelfSearch;
-                      if (!shelfSearch) shelfQuery.clear();
-                    }),
-                    icon: Icon(
-                      shelfSearch ? Icons.close : Icons.search,
-                      size: 21,
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ComicSearchPage(
+                          library: library,
+                          source: source,
+                          web: widget.web,
+                          onOpen: open,
+                        ),
+                      ),
                     ),
-                  ),
-                  PopupMenuButton<String>(
-                    tooltip: translate('整理书架', Localizations.localeOf(context)),
-                    popUpAnimationStyle: RoomMotion.sheet(context),
-                    icon: const Icon(Icons.more_horiz),
-                    itemBuilder: (_) => [
-                      for (final entry in const {
-                        'cabinet': '3D 书柜',
-                        'grid': '封面网格',
-                        'coverflow': '立体翻阅',
-                      }.entries)
-                        PopupMenuItem(
-                          value: entry.key,
-                          enabled: layout != entry.key,
-                          child: LocalizedText(entry.value),
-                        ),
-                      const PopupMenuDivider(),
-                      const PopupMenuItem(
-                        value: 'manage',
-                        child: LocalizedText('整理收藏'),
-                      ),
-                      if (library.readingQueue.books.isNotEmpty)
-                        const PopupMenuItem(
-                          value: 'queue',
-                          child: LocalizedText('待读队列'),
-                        ),
-                      const PopupMenuItem(
-                        value: 'local',
-                        child: LocalizedText('下载与本地书库'),
-                      ),
-                      PopupMenuItem(
-                        value: 'archive',
-                        child: LocalizedText(archived ? '返回未归档收藏' : '查看已归档'),
-                      ),
-                    ],
-                    onSelected: (item) {
-                      switch (item) {
-                        case 'cabinet' || 'coverflow' || 'grid':
-                          library.setOption('shelfPresentation', item);
-                        case 'manage':
-                          manageShelf();
-                        case 'queue':
-                          openQueue();
-                        case 'local':
-                          navigate(4);
-                        case 'archive':
-                          setState(() => shelfFilter = 'all');
-                          library.setOption('showArchived', !archived);
-                      }
-                    },
+                    icon: const Icon(Icons.search_rounded, size: 23),
                   ),
                 ],
               ),
+              const SizedBox(height: 14),
+              RoomHome(
+                library: library,
+                web: widget.web,
+                resume: continueRecord,
+                onRead: continueBook,
+                onOpen: open,
+                onSettings: () => navigate(3),
+                onQueue: openQueue,
+                onUpdates: showUpdates,
+                onDiscover: () => navigate(1),
+              ),
+              const SizedBox(height: 28),
+              Row(
+                children: [
+                  LocalizedText(
+                    '我的藏书',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontFamily: 'ArchiveSerif',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (books.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(alpha: .10),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: ManxiaOdometerText(
+                        '${books.length}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  if (books.isNotEmpty)
+                    IconButton(
+                      tooltip: translate(
+                        '在书架中搜索',
+                        Localizations.localeOf(context),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() {
+                        shelfSearch = !shelfSearch;
+                        if (!shelfSearch) shelfQuery.clear();
+                      }),
+                      icon: Icon(
+                        shelfSearch ? Icons.close_rounded : Icons.filter_alt_outlined,
+                        size: 20,
+                      ),
+                    ),
+                ],
+              ),
+              if (books.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                ManxiaLensTabs<String>(
+                  key: const ValueKey('shelf-view-switch'),
+                  expand: true,
+                  value: layout,
+                  labels: const {'grid': '大封面', 'cabinet': '3D 书脊'},
+                  onChanged: (next) =>
+                      library.setOption('shelfPresentation', next),
+                ),
+              ],
               if (shelfSearch)
                 Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.only(top: 12),
                   child: TextField(
                     controller: shelfQuery,
                     autofocus: true,
                     onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search, size: 19),
-                      hint: LocalizedText('在书架中搜索'),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: scheme.surfaceContainerLowest.withValues(
+                        alpha: dark ? .72 : .92,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 11,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide(
+                          color: scheme.onSurface.withValues(alpha: .10),
+                        ),
+                      ),
+                      prefixIcon: const Icon(Icons.search, size: 19),
+                      hint: const LocalizedText('在书架中搜索'),
                     ),
                   ),
                 ),
-              if (books.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6, bottom: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final entry in const {
-                                'all': '全部',
-                                'reading': '在读',
-                                'updates': '有更新',
-                              }.entries)
-                                Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    end: 6,
-                                  ),
-                                  child: ChoiceChip(
-                                    showCheckmark: false,
-                                    visualDensity: VisualDensity.compact,
-                                    label: LocalizedText(entry.value),
-                                    selected: shelfFilter == entry.key,
-                                    onSelected: (_) =>
-                                        setState(() => shelfFilter = entry.key),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (groups.isNotEmpty)
-                        PopupMenuButton<String>(
-                          tooltip: translate(
-                            '按分组筛选',
-                            Localizations.localeOf(context),
-                          ),
-                          icon: Icon(
-                            Icons.filter_list,
-                            size: 20,
-                            color: group == null
-                                ? null
-                                : theme.colorScheme.primary,
-                          ),
-                          popUpAnimationStyle: RoomMotion.sheet(context),
-                          initialValue: group ?? '',
-                          itemBuilder: (_) => [
-                            const PopupMenuItem(
-                              value: '',
-                              child: LocalizedText('全部收藏'),
-                            ),
-                            for (final name in groups)
-                              PopupMenuItem(value: name, child: Text(name)),
-                          ],
-                          onSelected: (value) => setState(
-                            () => shelfGroup = value.isEmpty ? null : value,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              if (group != null)
-                InputChip(
-                  label: Text(group),
-                  onDeleted: () => setState(() => shelfGroup = null),
-                ),
+              const SizedBox(height: 16),
             ],
           ),
         ),
         if (visible.isEmpty)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 66),
+              padding: const EdgeInsets.symmetric(vertical: 42),
               child: EmptyState(
                 icon: Icons.auto_stories_outlined,
                 title: books.isEmpty ? '书库暂无漫画' : '没有符合条件的漫画',
-                message: books.isEmpty && !archived
-                    ? '搜索喜欢的漫画，加入收藏后在这里继续阅读。'
+                message: books.isEmpty
+                    ? '去「发现」挑一本心仪的作品，收藏后会安静陈列在这里。'
                     : '',
                 action: books.isEmpty
-                    ? archived
-                          ? () => library.setOption('showArchived', false)
-                          : () => navigate(1)
+                    ? () => navigate(1)
                     : () => setState(() {
-                        shelfGroup = null;
-                        shelfFilter = 'all';
                         shelfQuery.clear();
                         shelfSearch = false;
                       }),
-                actionLabel: books.isEmpty
-                    ? archived
-                          ? '返回未归档收藏'
-                          : '发现漫画'
-                    : '清除筛选',
+                actionLabel: books.isEmpty ? '发现漫画' : '清除筛选',
               ),
             ),
           )
@@ -1207,32 +1130,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         else
           SliverToBoxAdapter(
             child: ContentHandoff(
-              child: layout == 'coverflow'
-                  ? LivingShelf(
-                      key: const ValueKey('living-shelf'),
-                      books: visible,
-                      library: library,
-                      web: widget.web,
-                      fullStage: true,
-                      onOpen: continueBook,
-                      onDetails: open,
-                      onContinue: continueBook,
-                      onManage: (comic) => editBook(context, library, comic),
-                      showCollectionAction: false,
-                      onAmbientColor: (color) {
-                        if (mounted) atmosphere.value = color;
-                      },
-                      onBookOrigin: (comic, rect) =>
-                          openingOrigin = (comic.path, rect),
-                    )
-                  : ComicGrid(
-                      key: const ValueKey('grid-shelf'),
-                      books: visible,
-                      library: library,
-                      web: widget.web,
-                      onOpen: open,
-                      onManage: showCoverActions,
-                    ),
+              child: ComicGrid(
+                key: const ValueKey('grid-shelf'),
+                books: visible,
+                library: library,
+                web: widget.web,
+                onOpen: open,
+                onManage: showCoverActions,
+                minItemWidth: 148,
+              ),
             ),
           ),
       ],
@@ -1276,8 +1182,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   onTap: () => Navigator.pop(context, 1),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.folder_outlined),
-                  title: const LocalizedText('分组、标签与系列'),
+                  leading: const Icon(Icons.bookmark_remove_outlined),
+                  title: const LocalizedText('移出书架'),
                   onTap: () => Navigator.pop(context, 2),
                 ),
               ],
@@ -1294,7 +1200,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       case 1:
         open(comic);
       case 2:
-        editBook(context, widget.library, comic);
+        await widget.library.toggle(comic);
     }
   }
 
@@ -1539,21 +1445,105 @@ class ComicGrid extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: .06),
-                      blurRadius: 5,
-                      offset: const Offset(1, 3),
+              child: Builder(
+                builder: (context) {
+                  final scheme = Theme.of(context).colorScheme;
+                  final dark = scheme.brightness == Brightness.dark;
+                  final rec = library?.record(comic);
+                  final progress = rec != null && rec.total > 0
+                      ? ((rec.page + 1) / rec.total).clamp(0.0, 1.0)
+                      : 0.0;
+                  final hasUpdate =
+                      library?.updates[comic.path]?['changed'] == true;
+                  return Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: dark ? .36 : .14,
+                          ),
+                          blurRadius: 16,
+                          offset: const Offset(0, 7),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(width: double.infinity, child: cover),
-                ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          cover,
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: 8,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      Colors.black.withValues(alpha: .22),
+                                      Colors.white.withValues(alpha: .08),
+                                      Colors.transparent,
+                                    ],
+                                    stops: const [0, .35, 1],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (hasUpdate)
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  borderRadius: BorderRadius.circular(999),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: .25,
+                                      ),
+                                      blurRadius: 6,
+                                    ),
+                                  ],
+                                ),
+                                child: const LocalizedText(
+                                  '新',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (progress > 0)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: LinearProgressIndicator(
+                                value: progress,
+                                minHeight: 3,
+                                color: scheme.primary,
+                                backgroundColor: Colors.black.withValues(
+                                  alpha: .28,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
             const SizedBox(height: 8),

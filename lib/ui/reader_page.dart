@@ -2313,410 +2313,175 @@ class _ReaderPageState extends State<ReaderPage>
               )
             : const SizedBox(width: double.infinity);
         return SafeArea(
-          child: SizedBox(
-            height: MediaQuery.sizeOf(c).height * .8,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(c).height * .76,
+            ),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 25),
+              padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const LocalizedText(
-                    '这本漫画的阅读方式',
-                    style: TextStyle(fontSize: 21),
+                    '阅读设置',
+                    style: TextStyle(
+                      fontFamily: 'ArchiveSerif',
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.bookmarks_outlined),
-                    title: const LocalizedText('个人阅读方案'),
-                    subtitle: const LocalizedText('保存自己的样式，预览后再应用'),
-                    trailing: const Icon(Icons.chevron_right, size: 18),
-                    onTap: () async {
-                      final route = ModalRoute.of(c);
-                      Navigator.pop(c);
-                      await route?.completed;
-                      if (mounted) chooseReadingProfile();
+                  const SizedBox(height: 16),
+                  ManxiaLensTabs<String>(
+                    expand: true,
+                    direction:
+                        MediaQuery.sizeOf(c).width < 600 &&
+                            (Localizations.localeOf(c).languageCode == 'en' ||
+                                MediaQuery.textScalerOf(c).scale(14) > 18)
+                        ? Axis.vertical
+                        : Axis.horizontal,
+                    value: mode,
+                    labels: const {
+                      'page': '横向',
+                      'strip': '连续条漫',
+                      'vertical': '竖向',
+                    },
+                    onChanged: (v) {
+                      save();
+                      set('mode', v);
                     },
                   ),
-                  ExpansionTile(
-                    key: const PageStorageKey('reader-settings-0'),
-                    initiallyExpanded: true,
-                    tilePadding: EdgeInsets.zero,
-                    childrenPadding: const EdgeInsets.only(bottom: 16),
-                    title: const LocalizedText(
-                      '画面与翻页',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  const SizedBox(height: 18),
+                  const LocalizedText(
+                    '阅读背景',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
                     children: [
-                      ManxiaLensTabs<String>(
-                        expand: true,
-                        direction:
-                            MediaQuery.sizeOf(c).width < 600 &&
-                                (Localizations.localeOf(c).languageCode ==
-                                        'en' ||
-                                    MediaQuery.textScalerOf(c).scale(14) > 18)
-                            ? Axis.vertical
-                            : Axis.horizontal,
-                        value: mode,
-                        labels: const {
-                          'page': '横向',
-                          'strip': '连续条漫',
-                          'vertical': '竖向',
-                        },
-                        onChanged: (v) {
-                          save();
-                          set('mode', v);
-                        },
-                      ),
-                      toggle('从右向左翻页', 'rtl'),
-                      toggle('宽屏自动双页', 'doublePage'),
-                      toggle('自动裁白边', 'autoCrop'),
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        initialValue: options['turn'] as String,
-                        decoration: const InputDecoration(
-                          label: LocalizedText('翻页效果'),
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'slide',
-                            child: LocalizedText('平移'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'paper',
-                            child: LocalizedText('纸页弯曲'),
-                          ),
-                        ],
-                        onChanged: (v) => set('turn', v),
-                      ),
-                      slider(
-                        '手动裁边',
-                        'crop',
-                        0,
-                        .15,
-                        formatValue: (v) => '${(v * 100).round()}%',
-                      ),
-                      slider(
-                        '画面亮度',
-                        'brightness',
-                        .15,
-                        1,
-                        formatValue: (v) => '${(v * 100).round()}%',
-                      ),
-                      slider(
-                        '护眼暖色',
-                        'warmth',
-                        0,
-                        1,
-                        formatValue: (v) => '${(v * 100).round()}%',
-                      ),
-                      const SizedBox(height: 8),
-                      const LocalizedText(
-                        '阅读背景',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          for (final swatch in const [
-                            ('theme', '跟随应用', Color(0xffe9e7f3), Color(0xff504878)),
-                            ('ink', '夜墨', Color(0xff111512), Color(0xffd7dfd9)),
-                            ('paper', '纸白', Color(0xfff3f1e9), Color(0xff2c2924)),
-                            ('sepia', '旧纸', Color(0xffdaceb9), Color(0xff4c3d28)),
-                          ])
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 3,
+                      for (final swatch in const [
+                        ('theme', '跟随应用', Color(0xfff1ebe1), Color(0xff4a3931)),
+                        ('ink', '夜墨', Color(0xff111512), Color(0xffd7dfd9)),
+                        ('paper', '纸白', Color(0xfff7f4ee), Color(0xff2c2924)),
+                        ('sepia', '旧纸', Color(0xffdaceb9), Color(0xff4c3d28)),
+                      ])
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                set('background', swatch.$1);
+                              },
+                              child: AnimatedContainer(
+                                duration: RoomMotion.duration(
+                                  c,
+                                  RoomMotion.feedback,
                                 ),
-                                child: GestureDetector(
-                                  onTap: () {
-                                    HapticFeedback.selectionClick();
-                                    set('background', swatch.$1);
-                                  },
-                                  child: AnimatedContainer(
-                                    duration: RoomMotion.duration(
-                                      c,
-                                      RoomMotion.feedback,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                  horizontal: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: swatch.$3,
+                                  borderRadius: BorderRadius.circular(13),
+                                  border: Border.all(
+                                    color: options['background'] == swatch.$1
+                                        ? readerTheme.colorScheme.primary
+                                        : readerTheme.colorScheme.onSurface
+                                              .withValues(alpha: .16),
+                                    width: options['background'] == swatch.$1
+                                        ? 2.0
+                                        : .8,
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      options['background'] == swatch.$1
+                                          ? Icons.check_circle_rounded
+                                          : Icons.circle_outlined,
+                                      size: 14,
+                                      color: swatch.$4,
                                     ),
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 10,
-                                      horizontal: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: swatch.$3,
-                                      borderRadius: BorderRadius.circular(13),
-                                      border: Border.all(
-                                        color: options['background'] == swatch.$1
-                                            ? readerTheme.colorScheme.primary
-                                            : readerTheme.colorScheme.onSurface
-                                                  .withValues(alpha: .16),
-                                        width: options['background'] == swatch.$1
-                                            ? 2.0
-                                            : .8,
+                                    const SizedBox(height: 4),
+                                    LocalizedText(
+                                      swatch.$2,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: swatch.$4,
                                       ),
                                     ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          options['background'] == swatch.$1
-                                              ? Icons.check_circle_rounded
-                                              : Icons.circle_outlined,
-                                          size: 14,
-                                          color: swatch.$4,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        LocalizedText(
-                                          swatch.$2,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: swatch.$4,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                  ],
                                 ),
                               ),
                             ),
-                        ],
-                      ),
-                      if (MediaQuery.disableAnimationsOf(c))
-                        automatic
-                      else
-                        AnimatedSize(
-                          duration: RoomMotion.feedback,
-                          curve: RoomMotion.ease,
-                          alignment: Alignment.topLeft,
-                          child: automatic,
-                        ),
-                    ],
-                  ),
-                  ExpansionTile(
-                    key: const PageStorageKey('reader-settings-1'),
-                    initiallyExpanded: false,
-                    tilePadding: EdgeInsets.zero,
-                    childrenPadding: const EdgeInsets.only(bottom: 16),
-                    title: const LocalizedText(
-                      '手势与工具栏',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    children: [
-                      toggle('分区点击翻页', 'tapZones'),
-                      toggle('双击局部放大', 'doubleTapZoom'),
-                      toggle('条漫连续跨章', 'continuousStrip'),
-                      toggle('切章提示', 'showChapterSwitchToast'),
-                      DropdownButtonFormField<String>(
-                        initialValue: options['hand'] as String? ?? 'auto',
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          label: LocalizedText('单手操作预设'),
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'auto',
-                            child: LocalizedText('跟随阅读方向'),
                           ),
-                          DropdownMenuItem(
-                            value: 'left',
-                            child: LocalizedText('左手为主'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'right',
-                            child: LocalizedText('右手为主'),
-                          ),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) {
-                            set('hand', v);
-                            set('toolbarDock', v == 'auto' ? 'top' : 'bottom');
-                          }
-                        },
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Row(
-                            children: [
-                              for (final zone in [
-                                (options['leftTapWidth'] as num).toDouble(),
-                                1 -
-                                    (options['leftTapWidth'] as num)
-                                        .toDouble() -
-                                    (options['rightTapWidth'] as num)
-                                        .toDouble(),
-                                (options['rightTapWidth'] as num).toDouble(),
-                              ].indexed)
-                                Expanded(
-                                  flex: (zone.$2 * 100).round().clamp(1, 100),
-                                  child: ColoredBox(
-                                    color: readerTheme.colorScheme.primary
-                                        .withValues(
-                                          alpha: zone.$1 == 1 ? .04 : .12,
-                                        ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 10,
-                                      ),
-                                      child: LocalizedText(
-                                        zone.$1 == 1
-                                            ? '工具栏'
-                                            : readerTap(
-                                                    zone.$1 == 0 ? 0 : 1,
-                                                    options,
-                                                    rtl,
-                                                  ) ==
-                                                  ReaderTap.next
-                                            ? '下一页'
-                                            : '上一页',
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(fontSize: 11),
-                                        maxLines: 2,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      slider('左侧点击区域', 'leftTapWidth', .12, .4),
-                      slider('右侧点击区域', 'rightTapWidth', .12, .4),
-                      ManxiaOpticsSwitchTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const LocalizedText('工具栏集中到底部'),
-                        value: bottomTools,
-                        onChanged: (v) =>
-                            set('toolbarDock', v ? 'bottom' : 'top'),
-                      ),
-                      toggle(
-                        '保持屏幕常亮',
-                        'keepAwake',
-                        action: (v) => WakelockPlus.toggle(
-                          enable: v,
-                        ).catchError((Object _) {}),
-                      ),
-                      toggle(
-                        '音量键翻页',
-                        'volumeKeys',
-                        action: (v) => native('volumeKeys', v),
-                      ),
-                      Wrap(
-                        spacing: 10,
-                        children: [
-                          OutlinedButton(
-                            onPressed: () =>
-                                SystemChrome.setPreferredOrientations([
-                                  DeviceOrientation.portraitUp,
-                                ]),
-                            child: const LocalizedText('锁定竖屏'),
-                          ),
-                          OutlinedButton(
-                            onPressed: () =>
-                                SystemChrome.setPreferredOrientations([
-                                  DeviceOrientation.landscapeLeft,
-                                  DeviceOrientation.landscapeRight,
-                                ]),
-                            child: const LocalizedText('锁定横屏'),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                SystemChrome.setPreferredOrientations(
-                                  DeviceOrientation.values,
-                                ),
-                            child: const LocalizedText('自动旋转'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  ExpansionTile(
-                    key: const PageStorageKey('reader-settings-2'),
-                    initiallyExpanded: false,
-                    tilePadding: EdgeInsets.zero,
-                    childrenPadding: const EdgeInsets.only(bottom: 16),
-                    title: const LocalizedText(
-                      '离线与书源',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    children: [
-                      DropdownButtonFormField<int>(
-                        isExpanded: true,
-                        initialValue:
-                            [
-                              0,
-                              3,
-                              5,
-                              10,
-                            ].contains(options['smartOfflineChapters'])
-                            ? (options['smartOfflineChapters'] as num).toInt()
-                            : 0,
-                        decoration: const InputDecoration(
-                          label: LocalizedText('提前下载后续章节'),
-                          helper: LocalizedText('智能离线仅在非计费 Wi-Fi 下下载'),
-                          helperMaxLines: 2,
-                        ),
-                        items: [0, 3, 5, 10]
-                            .map(
-                              (v) => DropdownMenuItem(
-                                value: v,
-                                child: LocalizedText(
-                                  v == 0 ? '关闭智能离线' : '后续 {count} 章',
-                                  arguments: {'count': v},
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) {
-                            set('smartOfflineChapters', v);
-                            prepareOffline();
-                          }
-                        },
-                      ),
-                      if (OfflineLibrary.instance != null)
-                        TextButton.icon(
-                          onPressed: () async {
-                            await OfflineLibrary.instance!.enqueue(
-                              widget.comic,
-                              chapter,
-                            );
-                            if (mounted) {
-                              showIsland(
-                                ManxiaIslandNotice(
-                                  icon: Icons.download_done_rounded,
-                                  title: '当前章节已加入下载队列',
-                                  subtitle: chapter.title,
-                                ),
-                              );
-                            }
-                          },
-                          icon: const Icon(Icons.download_outlined),
-                          label: const LocalizedText('下载当前章节'),
                         ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  const LocalizedText(
-                    '设置仅作用于当前漫画。',
-                    style: TextStyle(fontSize: 11, color: Colors.grey),
+                  slider(
+                    '画面亮度',
+                    'brightness',
+                    .15,
+                    1,
+                    formatValue: (v) => '${(v * 100).round()}%',
                   ),
+                  slider(
+                    '护眼暖色',
+                    'warmth',
+                    0,
+                    1,
+                    formatValue: (v) => '${(v * 100).round()}%',
+                  ),
+                  if (MediaQuery.disableAnimationsOf(c))
+                    automatic
+                  else
+                    AnimatedSize(
+                      duration: RoomMotion.feedback,
+                      curve: RoomMotion.ease,
+                      alignment: Alignment.topLeft,
+                      child: automatic,
+                    ),
+                  const SizedBox(height: 6),
+                  const Divider(height: 16),
+                  toggle('从右向左翻页', 'rtl'),
+                  toggle('宽屏自动双页', 'doublePage'),
+                  toggle('自动裁白边', 'autoCrop'),
+                  toggle('切章提示', 'showChapterSwitchToast'),
+                  if (OfflineLibrary.instance != null) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          await OfflineLibrary.instance!.enqueue(
+                            widget.comic,
+                            chapter,
+                          );
+                          if (mounted) {
+                            showIsland(
+                              ManxiaIslandNotice(
+                                icon: Icons.download_done_rounded,
+                                title: '当前章节已加入下载队列',
+                                subtitle: chapter.title,
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.download_outlined, size: 18),
+                        label: const LocalizedText('下载当前章节'),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

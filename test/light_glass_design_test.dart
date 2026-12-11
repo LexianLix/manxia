@@ -26,7 +26,7 @@ void main() {
       );
     }
   });
-  testWidgets('default tabs keep discovery and plugins accessible', (
+  testWidgets('default 3-tab bookroom uses gallery paper palette and opens Me hub', (
     tester,
   ) async {
     final library = (await tester.runAsync(() => prepare({})))!;
@@ -37,26 +37,19 @@ void main() {
           .widget<BrowseNavigation>(find.byType(BrowseNavigation))
           .destinations
           .map((d) => d.id),
-      [6, 0, 1],
+      [0, 1, 3],
     );
     final scheme = Theme.of(
       tester.element(find.byType(Scaffold).first),
     ).colorScheme;
-    expect(scheme.surface, const Color(0xfff6f5fa));
-    expect(scheme.primary, const Color(0xff504878));
+    expect(scheme.surface, const Color(0xffF7F4EE));
+    expect(scheme.primary, const Color(0xff9E4735));
     expect(find.byType(RoomHome), findsOneWidget);
-    expect(find.text('今日阅读'), findsNothing);
-    await tester.tap(find.byTooltip('书库'));
-    await tester.pumpAndSettle();
     expect(find.text('书库暂无漫画'), findsOneWidget);
-    await tester.tap(find.byTooltip('主页'));
+    await tester.tap(find.byTooltip('我的'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('设置'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('插件商城'));
-    await tester.tap(find.text('插件商城'));
-    await tester.pumpAndSettle();
-    expect(find.byType(PluginsPage), findsOneWidget);
+    expect(find.text('阅读足迹与书签'), findsOneWidget);
+    expect(find.text('夜间阅读室'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     library.dispose();
@@ -66,8 +59,6 @@ void main() {
   ) async {
     final library = (await tester.runAsync(() => prepare({'startTab': 5})))!;
     await tester.pumpWidget(ManxiaApp(library: library));
-    // Asset-backed plugin catalogs finish on the real IO loop. The presence
-    // of the legacy destination must not depend on settling its loader.
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(PluginsPage), findsOneWidget);
     await tester.runAsync(
@@ -79,7 +70,7 @@ void main() {
     library.dispose();
   });
 
-  testWidgets('cover flow scrubs to the end and filters the current library', (
+  testWidgets('bookroom toggles cleanly between large covers and 3D spines', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -87,33 +78,22 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final library = (await tester.runAsync(() async {
-      final model = await prepare({'shelfPresentation': 'coverflow'});
+      final model = await prepare({});
       for (final comic in model.samples.take(3)) {
         await model.toggle(comic);
       }
-      await model.setMeta(model.samples.first, {'group': '测试分组'});
       return model;
     }))!;
     await tester.pumpWidget(ManxiaApp(library: library));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('书库'));
-    await tester.pumpAndSettle();
 
-    final scrubber = find.byKey(const ValueKey('library-slider'));
-    expect(tester.widget<Slider>(scrubber).max, 2);
-    tester.widget<Slider>(scrubber).onChanged!(2);
+    expect(find.byKey(const ValueKey('grid-shelf')), findsOneWidget);
+    await tester.tap(find.text('3D 书脊'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Slider>(scrubber).value, 2);
-    await tester.longPress(find.byKey(const ValueKey('shelf-orbit')));
+    expect(find.byKey(const ValueKey('cabinet-shelf')), findsOneWidget);
+    await tester.tap(find.text('大封面'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('cover-actions')), findsOneWidget);
-
-    await tester.tap(find.byTooltip('按分组筛选'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('测试分组'));
-    await tester.pumpAndSettle();
-    expect(scrubber, findsNothing);
-    expect(find.text('测试分组'), findsOneWidget);
+    expect(find.byKey(const ValueKey('grid-shelf')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     library.dispose();

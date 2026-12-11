@@ -359,7 +359,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('rapid shelf arrow taps keep the last requested destination', (
+  testWidgets('rapid bookroom mode switches settle cleanly without errors', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -375,15 +375,15 @@ void main() {
         await library.toggle(book);
       }
     });
-    await tester.pumpWidget(ManxiaApp(library: withLegacyNavigation(library)));
+    await tester.pumpWidget(ManxiaApp(library: library));
     await tester.pumpAndSettle();
-    for (var i = 0; i < 3; i++) {
-      await tester.tap(find.byTooltip('下一本'));
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    await tester.tap(find.byTooltip('上一本'));
+    await tester.tap(find.text('3D 书脊'));
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.tap(find.text('大封面'));
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.tap(find.text('3D 书脊'));
     await tester.pumpAndSettle();
-    expect(find.text('03 / 07'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cabinet-shelf')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

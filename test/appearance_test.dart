@@ -192,7 +192,7 @@ void main() {
         expect(bar.center.dx, 195);
         final lens = find.byKey(const ValueKey('navigation-lens'));
         for (final (position, id) in [(4, 3), (0, 0)]) {
-          await tester.tap(find.byTooltip(id == 0 ? 'Library' : 'Settings'));
+          await tester.tap(find.byTooltip(id == 0 ? 'Library' : 'Me'));
           await tester.pumpAndSettle();
           expect(index, position);
           expect(
