@@ -1,8 +1,5 @@
-import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:sensors_plus/sensors_plus.dart';
 import '../data/frame_budget.dart';
 import 'materials.dart';
 
@@ -26,7 +23,6 @@ class _AdaptiveGlassState extends State<AdaptiveGlass>
     with WidgetsBindingObserver {
   final budget = FrameBudget();
   final tilt = ValueNotifier<Offset>(Offset.zero);
-  StreamSubscription<AccelerometerEvent>? tiltSub;
   bool listening = false;
   bool tiltListening = false;
   @override
@@ -49,44 +45,10 @@ class _AdaptiveGlassState extends State<AdaptiveGlass>
   }
 
   void syncTilt(bool enabled) {
-    final mobile =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS) &&
-        WidgetsBinding.instance.runtimeType.toString() ==
-            'WidgetsFlutterBinding';
-    final allow = enabled && mobile;
-    if (allow == tiltListening) return;
-    tiltListening = allow;
-    final old = tiltSub;
-    tiltSub = null;
-    if (old != null) {
-      unawaited(old.cancel().catchError((Object _) {}));
-    }
-    if (allow) {
-      try {
-        tiltSub =
-            accelerometerEventStream(
-              samplingPeriod: SensorInterval.uiInterval,
-            ).listen((e) {
-              if (!mounted || !tiltListening) return;
-              final next = Offset(
-                (e.x / 6).clamp(-1.0, 1.0),
-                (e.y / 6).clamp(-1.0, 1.0),
-              );
-              final prev = tilt.value;
-              final smooth = Offset(
-                prev.dx + (next.dx - prev.dx) * .18,
-                prev.dy + (next.dy - prev.dy) * .18,
-              );
-              if ((smooth - prev).distanceSquared > .0004) {
-                tilt.value = smooth;
-              }
-            }, onError: (_) {});
-      } catch (_) {
-        tiltListening = false;
-      }
-    } else if (tilt.value != Offset.zero) {
+    // High-refresh-rate performance: disable continuous 60Hz accelerometer
+    // rebuilds of the root InheritedWidget tree so 120Hz scrolling stays lock-free.
+    tiltListening = false;
+    if (tilt.value != Offset.zero) {
       tilt.value = Offset.zero;
     }
   }

@@ -5,7 +5,9 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.EventChannel
+import android.view.Display
 import android.view.KeyEvent
+import android.view.WindowManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -44,6 +46,48 @@ class MainActivity : FlutterActivity() {
             pendingWidgetBook = ContinueReadingWidget.selectedBook(this, intent)
         }
         super.onCreate(savedInstanceState)
+        enableHighRefreshRate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        enableHighRefreshRate()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun enableHighRefreshRate() {
+        try {
+            val activeDisplay: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                windowManager.defaultDisplay
+            }
+            if (activeDisplay != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val current = activeDisplay.mode
+                val best = activeDisplay.supportedModes
+                    .filter {
+                        it.physicalWidth == current.physicalWidth &&
+                            it.physicalHeight == current.physicalHeight
+                    }
+                    .maxByOrNull { it.refreshRate }
+                if (best != null) {
+                    val params = window.attributes
+                    if (params.preferredDisplayModeId != best.modeId ||
+                        params.preferredRefreshRate != best.refreshRate
+                    ) {
+                        params.preferredDisplayModeId = best.modeId
+                        params.preferredRefreshRate = best.refreshRate
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            params.layoutInDisplayCutoutMode =
+                                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                        }
+                        window.attributes = params
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("Manxia", "Unable to unlock high refresh rate", error)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

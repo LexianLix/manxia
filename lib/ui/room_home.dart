@@ -4,13 +4,13 @@ import 'package:flutter/services.dart';
 import '../data/comic.dart';
 import '../data/library.dart';
 import 'book_object.dart';
-import 'cover_atmosphere.dart';
 import 'localized_text.dart';
 import 'manxia_motion_kit.dart';
 import 'room_design.dart';
 
-/// Editorial Apple-Books / Panels inspired Bookroom Hero Stage:
-/// zero-friction 1-tap resume with full-bleed cover atmosphere & 3D tankobon.
+/// Bright, crisp comic-reader Continue Reading strip (Bilibili Comics / Panels
+/// Light / Grain aesthetic): pure white elevated card in light mode, compact so
+/// the 3-column bookroom cover grid shines immediately above the fold.
 class RoomHome extends StatelessWidget {
   const RoomHome({
     super.key,
@@ -56,314 +56,283 @@ class RoomHome extends StatelessWidget {
             ],
           ),
         if (current != null)
-          _readingHeroStage(context, current)
+          _continueReadingCard(context, current)
         else
-          _emptyWelcomeStage(context),
+          _emptyWelcomeCard(context),
       ],
     );
   }
 
-  Widget _emptyWelcomeStage(BuildContext context) {
+  Widget _emptyWelcomeCard(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(22, 26, 22, 24),
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? [const Color(0xff1E1C24), const Color(0xff141319)]
-              : [const Color(0xffF1E8DA), const Color(0xffF9F5EE)],
-        ),
+        color: dark ? const Color(0xff181A20) : Colors.white,
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: scheme.onSurface.withValues(alpha: dark ? .10 : .08),
+          color: scheme.onSurface.withValues(alpha: dark ? .10 : .07),
           width: .8,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? .30 : .06),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+            color: Colors.black.withValues(alpha: dark ? .24 : .045),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: LocalizedText(
-              '私人漫画书房',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                letterSpacing: .6,
-                color: scheme.primary,
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          LocalizedText(
-            '挑一本喜欢的漫画，\n安静翻开第一页。',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              fontFamily: 'ArchiveSerif',
-              height: 1.35,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 18),
-          if (onDiscover != null)
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: LocalizedText(
+                    '私人漫画书房',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.primary,
+                    ),
+                  ),
                 ),
-                shape: const StadiumBorder(),
-              ),
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                onDiscover!();
-              },
-              icon: const Icon(Icons.explore_outlined, size: 18),
-              label: const LocalizedText('去发现好漫画'),
+                const SizedBox(height: 10),
+                LocalizedText(
+                  '挑一本喜欢的漫画，\n安静翻开第一页。',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontFamily: 'ArchiveSerif',
+                    height: 1.32,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (onDiscover != null)
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: dark
+                          ? Colors.white
+                          : const Color(0xff161618),
+                      foregroundColor: dark
+                          ? const Color(0xff161618)
+                          : Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      onDiscover!();
+                    },
+                    icon: const Icon(Icons.explore_outlined, size: 17),
+                    label: const LocalizedText('去发现好漫画'),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _readingHeroStage(BuildContext context, ReadingRecord record) {
+  Widget _continueReadingCard(BuildContext context, ReadingRecord record) {
     final scheme = Theme.of(context).colorScheme;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final fg = highContrast ? scheme.onSurface : Colors.white;
+    final dark = scheme.brightness == Brightness.dark;
     final pct = (progress(record) * 100).round();
-    final compact = MediaQuery.sizeOf(context).width < 360;
 
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
+        color: dark ? const Color(0xff181A20) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: scheme.onSurface.withValues(alpha: dark ? .10 : .065),
+          width: .8,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: .22),
-            blurRadius: 26,
-            spreadRadius: -6,
-            offset: const Offset(0, 14),
+            color: Colors.black.withValues(alpha: dark ? .28 : .05),
+            blurRadius: 20,
+            spreadRadius: -4,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: Material(
-          color: const Color(0xff1A1A20),
-          child: InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              onRead(record.comic);
-            },
-            onLongPress: () => onOpen(record.comic),
-            child: Stack(
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onRead(record.comic);
+          },
+          onLongPress: () => onOpen(record.comic),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (!highContrast) ...[
-                  Positioned.fill(
-                    child: CoverAtmosphere(
-                      url: record.comic.cover,
+                Container(
+                  width: 74,
+                  height: 104,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: dark ? .38 : .14),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: ComicCover(
+                      record.comic,
                       web: web,
-                      coverWidth: 360,
-                      motion: library.motion,
+                      cacheWidth: 240,
                     ),
                   ),
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Colors.black.withValues(alpha: .26),
-                            Colors.black.withValues(alpha: .62),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ] else
-                  Positioned.fill(child: ColoredBox(color: scheme.surfaceContainerLow)),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      ManxiaInteractiveBook3D(
-                        width: compact ? 96 : 116,
-                        height: compact ? 136 : 164,
-                        radius: 13,
-                        enabled: library.motion,
-                        child: ComicCover(
-                          record.comic,
-                          web: web,
-                          cacheWidth: 340,
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          LocalizedText(
+                            '正在阅读',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.primary,
+                            ),
+                          ),
+                          if (record.total > 0) ...[
+                            const SizedBox(width: 8),
+                            ManxiaOdometerText(
+                              '${record.page + 1} / ${record.total} · $pct%',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                          const Spacer(),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () => onOpen(record.comic),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.more_horiz_rounded,
+                                size: 18,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        record.comic.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16.5,
+                              height: 1.25,
+                            ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        record.chapterTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(width: 20),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 3,
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          if (record.total > 0)
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: progress(record),
+                                  color: scheme.primary,
+                                  backgroundColor: scheme.onSurface.withValues(
+                                    alpha: dark ? .12 : .07,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: fg.withValues(alpha: .16),
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: fg.withValues(alpha: .22),
-                                      width: .6,
-                                    ),
-                                  ),
-                                  child: LocalizedText(
-                                    '正在阅读',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: .5,
-                                      color: fg,
-                                    ),
-                                  ),
+                                  minHeight: 4,
                                 ),
-                                const Spacer(),
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(999),
-                                  onTap: () => onOpen(record.comic),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(6),
-                                    child: Icon(
-                                      Icons.info_outline_rounded,
-                                      size: 18,
-                                      color: fg.withValues(alpha: .78),
-                                    ),
+                              ),
+                            ),
+                          if (record.total > 0) const SizedBox(width: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: dark
+                                  ? Colors.white
+                                  : const Color(0xff161618),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.play_arrow_rounded,
+                                  size: 15,
+                                  color: dark
+                                      ? const Color(0xff161618)
+                                      : Colors.white,
+                                ),
+                                const SizedBox(width: 2),
+                                LocalizedText(
+                                  '继续阅读',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: dark
+                                        ? const Color(0xff161618)
+                                        : Colors.white,
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 10),
-                            Text(
-                              record.comic.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(
-                                    fontFamily: 'ArchiveSerif',
-                                    fontSize: 21,
-                                    height: 1.24,
-                                    fontWeight: FontWeight.w700,
-                                    color: fg,
-                                  ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              record.chapterTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: fg.withValues(alpha: .82),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            if (record.total > 0) ...[
-                              Row(
-                                children: [
-                                  ManxiaOdometerText(
-                                    '${record.page + 1} / ${record.total}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: fg,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ManxiaOdometerText(
-                                    '$pct%',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: fg.withValues(alpha: .70),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  value: progress(record),
-                                  color: fg,
-                                  backgroundColor: fg.withValues(alpha: .22),
-                                  minHeight: 3.5,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                            ],
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                color: highContrast
-                                    ? scheme.primary
-                                    : Colors.white.withValues(alpha: .94),
-                                borderRadius: BorderRadius.circular(999),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: .22),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.play_arrow_rounded,
-                                    size: 18,
-                                    color: highContrast
-                                        ? Colors.white
-                                        : const Color(0xff1A1A20),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: LocalizedText(
-                                      '继续阅读',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: highContrast
-                                            ? Colors.white
-                                            : const Color(0xff1A1A20),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

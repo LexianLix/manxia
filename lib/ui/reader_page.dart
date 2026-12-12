@@ -23,6 +23,9 @@ import 'chapter_catalog.dart';
 import 'content_handoff.dart';
 import 'manxia_motion_kit.dart';
 import 'materials.dart';
+import 'ai_super_resolution.dart';
+import 'manga_translate_overlay.dart';
+import '../data/manga_translator.dart';
 import '../data/reading_profiles.dart';
 import 'reading_profiles_page.dart';
 import 'source_search_page.dart';
@@ -164,6 +167,240 @@ class _ReaderPageState extends State<ReaderPage>
   Timer? chromeTimer;
   Timer? islandTimer;
   ManxiaIslandNotice? islandNotice;
+  bool translating = false;
+  bool showTranslation = false;
+  MangaTranslationResult? currentTranslation;
+  int translateGeneration = 0;
+
+  SuperResMode get superResMode => SuperResMode.fromId(
+    options['superResMode'] ??
+        widget.library.option<String>('superResMode', 'anime4k'),
+  );
+
+  double get superResStrength =>
+      ((options['superResStrength'] as num?) ??
+              widget.library.option<double>('superResStrength', 0.85))
+          .toDouble()
+          .clamp(0.2, 1.0);
+
+  MangaTranslatorConfig get translatorConfig =>
+      MangaTranslatorConfig.fromOptions(widget.library.options);
+
+  String? get activePageUrl =>
+      urls.isNotEmpty && page >= 0 && page < urls.length ? urls[page] : null;
+
+  void _syncPageTranslation({bool triggerAuto = false}) {
+    final url = activePageUrl;
+    if (url == null) {
+      currentTranslation = null;
+      return;
+    }
+    final cfg = translatorConfig;
+    final cached = MangaTranslatorService.instance.cached(url, cfg.targetLang);
+    if (cached != null) {
+      currentTranslation = cached;
+      if (cfg.autoTranslate) showTranslation = true;
+      return;
+    }
+    currentTranslation = null;
+    if (triggerAuto && cfg.autoTranslate && cfg.configured && !translating) {
+      unawaited(translateCurrentPage(silentIfUnconfigured: true));
+    }
+  }
+
+  Future<void> openTranslatorConfig({bool translateAfter = false}) async {
+    chromeTimer?.cancel();
+    final saved = await showReaderSheet<MangaTranslatorConfig>(
+      (c) => MangaTranslatorConfigSheet(
+        initial: translatorConfig,
+        onSave: (next) => widget.library.setOption('translator', next.toJson()),
+      ),
+    );
+    if (!mounted) return;
+    armChromeTimer();
+    if (saved != null && saved.configured && translateAfter) {
+      await translateCurrentPage(forceRefresh: true);
+    }
+  }
+
+  Future<void> translateCurrentPage({
+    bool forceRefresh = false,
+    bool silentIfUnconfigured = false,
+  }) async {
+    final url = activePageUrl;
+    if (url == null) return;
+    final cfg = translatorConfig;
+    if (!cfg.configured) {
+      if (!silentIfUnconfigured) {
+        await openTranslatorConfig(translateAfter: true);
+      }
+      return;
+    }
+    if (!forceRefresh &&
+        showTranslation &&
+        currentTranslation?.url == url &&
+        !translating) {
+      setState(() => showTranslation = false);
+      return;
+    }
+    final cached = MangaTranslatorService.instance.cached(url, cfg.targetLang);
+    if (!forceRefresh && cached != null) {
+      setState(() {
+        currentTranslation = cached;
+        showTranslation = true;
+      });
+      return;
+    }
+    final gen = ++translateGeneration;
+    setState(() => translating = true);
+    showIsland(
+      const ManxiaIslandNotice(
+        icon: Icons.translate_rounded,
+        title: 'AI 正在识别漫画气泡并翻译…',
+      ),
+      duration: const Duration(seconds: 12),
+    );
+    try {
+      final result = await MangaTranslatorService.instance.translatePage(
+        url: url,
+        web: widget.web,
+        config: cfg,
+        forceRefresh: forceRefresh,
+      );
+      if (!mounted || gen != translateGeneration) return;
+      setState(() {
+        translating = false;
+        currentTranslation = result;
+        showTranslation = true;
+      });
+      showIsland(
+        ManxiaIslandNotice(
+          icon: Icons.check_circle_rounded,
+          title: result.bubbles.isEmpty
+              ? '本页未检测到外语对白气泡'
+              : '已翻译 ${result.bubbles.length} 处对话气泡',
+          subtitle: result.bubbles.isEmpty ? null : '点气泡可看原文，点「译」可随时隐藏',
+        ),
+      );
+    } catch (e) {
+      if (!mounted || gen != translateGeneration) return;
+      setState(() => translating = false);
+      showIsland(
+        ManxiaIslandNotice(
+          icon: Icons.error_outline_rounded,
+          title: '翻译失败',
+          subtitle: '$e',
+          actionLabel: '配置',
+          onAction: () => openTranslatorConfig(translateAfter: true),
+        ),
+        duration: const Duration(seconds: 5),
+      );
+    }
+  }
+
+  void openSuperResPicker() {
+    chromeTimer?.cancel();
+    showReaderSheet<void>(
+      (c) => StatefulBuilder(
+        builder: (c, update) {
+          final currentMode = superResMode;
+          final strength = superResStrength;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 22, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.auto_fix_high_rounded,
+                        color: readerTheme.colorScheme.primary,
+                        size: 21,
+                      ),
+                      const SizedBox(width: 8),
+                      const LocalizedText(
+                        'AI 超分超清画质',
+                        style: TextStyle(
+                          fontFamily: 'ArchiveSerif',
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  LocalizedText(
+                    '120Hz GPU 着色器实时边缘重建，立刻拯救低清糊图与泛灰扫描版。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: readerTheme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  for (final m in SuperResMode.values)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      selected: currentMode == m,
+                      leading: Icon(
+                        currentMode == m
+                            ? Icons.check_circle_rounded
+                            : Icons.auto_fix_high_outlined,
+                      ),
+                      title: LocalizedText(
+                        m.label,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: LocalizedText(
+                        m.description,
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => options['superResMode'] = m.id);
+                        widget.library.setReaderOption(
+                          widget.comic,
+                          'superResMode',
+                          m.id,
+                        );
+                        widget.library.setOption('superResMode', m.id);
+                        update(() {});
+                      },
+                    ),
+                  if (currentMode != SuperResMode.off) ...[
+                    const SizedBox(height: 6),
+                    ManxiaRotaryDial(
+                      label: '超分锐化强度',
+                      value: strength,
+                      min: .25,
+                      max: 1.0,
+                      formatValue: (v) => '${(v * 100).round()}%',
+                      onChanged: (v) {
+                        setState(() => options['superResStrength'] = v);
+                        widget.library.setReaderOption(
+                          widget.comic,
+                          'superResStrength',
+                          v,
+                        );
+                        widget.library.setOption('superResStrength', v);
+                        update(() {});
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    ).whenComplete(() {
+      if (mounted) armChromeTimer();
+    });
+  }
   void showIsland(
     ManxiaIslandNotice notice, {
     Duration duration = const Duration(seconds: 3),
@@ -626,7 +863,12 @@ class _ReaderPageState extends State<ReaderPage>
     scene?.page = value;
     scene?.position = offset;
     fraction = offset;
-    if (value != page) setState(() => page = value);
+    if (value != page) {
+      setState(() {
+        page = value;
+        _syncPageTranslation(triggerAuto: true);
+      });
+    }
     noteReading();
     saveTimer?.cancel();
     saveTimer = Timer(const Duration(milliseconds: 350), save);
@@ -1732,6 +1974,137 @@ class _ReaderPageState extends State<ReaderPage>
               icon: const Icon(Icons.done_all, size: 17),
               label: const LocalizedText('本章读完'),
             ),
+          if (total > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      key: const ValueKey('reader-super-res'),
+                      onTap: openSuperResPicker,
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: superResMode != SuperResMode.off
+                              ? readerTheme.colorScheme.primary.withValues(
+                                  alpha: .16,
+                                )
+                              : readerTheme.colorScheme.onSurface.withValues(
+                                  alpha: .06,
+                                ),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.auto_fix_high_rounded,
+                              size: 15,
+                              color: superResMode != SuperResMode.off
+                                  ? readerTheme.colorScheme.primary
+                                  : readerTheme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: LocalizedText(
+                                superResMode == SuperResMode.off
+                                    ? 'AI 超清'
+                                    : superResMode.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: superResMode != SuperResMode.off
+                                      ? readerTheme.colorScheme.primary
+                                      : readerTheme.colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: InkWell(
+                      key: const ValueKey('reader-translate'),
+                      onTap: translating ? null : translateCurrentPage,
+                      onLongPress: () =>
+                          openTranslatorConfig(translateAfter: true),
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: (showTranslation || translating)
+                              ? const Color(0xff2B7BF4).withValues(alpha: .18)
+                              : readerTheme.colorScheme.onSurface.withValues(
+                                  alpha: .06,
+                                ),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (translating)
+                              const SizedBox(
+                                width: 13,
+                                height: 13,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                  color: Color(0xff2B7BF4),
+                                ),
+                              )
+                            else
+                              Icon(
+                                Icons.translate_rounded,
+                                size: 15,
+                                color: showTranslation
+                                    ? const Color(0xff2B7BF4)
+                                    : readerTheme.colorScheme.onSurfaceVariant,
+                              ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: LocalizedText(
+                                translating
+                                    ? '翻译中…'
+                                    : showTranslation
+                                    ? '隐藏译文'
+                                    : '实时翻译',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: (showTranslation || translating)
+                                      ? const Color(0xff2B7BF4)
+                                      : readerTheme.colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: translate('翻译设置', Localizations.localeOf(context)),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => openTranslatorConfig(translateAfter: false),
+                    icon: const Icon(Icons.settings_outlined, size: 17),
+                  ),
+                ],
+              ),
+            ),
           Row(
             children: [
               IconButton(
@@ -1969,7 +2342,37 @@ class _ReaderPageState extends State<ReaderPage>
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Positioned.fill(child: chapterSurfaces()),
+                      Positioned.fill(
+                        child: SuperResScope(
+                          mode: superResMode,
+                          strength: superResStrength,
+                          child: chapterSurfaces(),
+                        ),
+                      ),
+                      if (showTranslation &&
+                          currentTranslation != null &&
+                          currentTranslation!.url == activePageUrl)
+                        Positioned.fill(
+                          child: MangaTranslationOverlay(
+                            result: currentTranslation!,
+                            displayMode: translatorConfig.displayMode,
+                            onToggleDisplayMode: () {
+                              final cfg = translatorConfig;
+                              final next = cfg.copyWith(
+                                displayMode: cfg.displayMode == 'bubble'
+                                    ? 'panel'
+                                    : 'bubble',
+                              );
+                              widget.library.setOption(
+                                'translator',
+                                next.toJson(),
+                              );
+                              setState(() {});
+                            },
+                            onClose: () =>
+                                setState(() => showTranslation = false),
+                          ),
+                        ),
                       AnimatedPositioned(
                         duration: RoomMotion.duration(
                           context,

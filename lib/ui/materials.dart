@@ -122,81 +122,48 @@ class _MilkGlassState extends State<MilkGlass> {
     final contrast = MediaQuery.highContrastOf(context);
     final high = widget.high && allowHigh;
     final floating = widget.role == GlassRole.floating;
-    final chrome = widget.role == GlassRole.chrome;
     final blurScale = GlassPerformanceScope.blurScaleOf(context);
-    final sigma =
-        (widget.blurSigma ?? (floating ? 10 : (chrome ? 16 : 20))) * blurScale;
-    ui.ImageFilter filter = ui.ImageFilter.blur(
-      sigmaX: high ? sigma : 0,
-      sigmaY: high ? sigma : 0,
+    // 120Hz optimization: single-pass lightweight blur ONLY for floating bars
+    // and reader sheets; zero double-composed blur+shader GPU readbacks.
+    final useBlur = high && !contrast && (floating || widget.role == GlassRole.panel);
+    final sigma = ((widget.blurSigma ?? (floating ? 12 : 10)).clamp(4.0, 14.0)) * blurScale;
+    final ui.ImageFilter filter = ui.ImageFilter.blur(
+      sigmaX: useBlur ? sigma : 0,
+      sigmaY: useBlur ? sigma : 0,
     );
-    if (high && !contrast && allowRefraction && shader != null) {
-      final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-      final tilt = GlassPerformanceScope.tiltOf(context);
-      shader!
-        ..setFloat(2, floating ? .94 : (chrome ? .45 : .30))
-        ..setFloat(3, widget.radius * pixelRatio)
-        ..setFloat(4, floating ? -1 : 0)
-        ..setFloat(5, floating ? sigma * pixelRatio : 0)
-        ..setFloat(6, 0)
-        ..setFloat(7, tilt.dx)
-        ..setFloat(8, tilt.dy);
-      final refraction = ui.ImageFilter.shader(shader!);
-      filter = floating
-          ? refraction
-          : ui.ImageFilter.compose(outer: filter, inner: refraction);
-    }
+    final surfaceColor = dark
+        ? const Color(0xff1A1B20)
+        : const Color(0xffFFFFFF);
     final glass = ClipRRect(
       borderRadius: BorderRadius.circular(widget.radius),
       child: BackdropFilter(
-        enabled: high && !contrast,
+        enabled: useBlur,
         filter: filter,
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(widget.radius),
-            color: scheme.surface.withValues(
+            color: surfaceColor.withValues(
               alpha: contrast
-                  ? .96
-                  : floating && !high
-                  ? .96
+                  ? .97
                   : widget.tintOpacity ??
-                        (high
+                        (useBlur
                             ? (floating
-                                  ? (dark ? .45 : .37)
-                                  : (chrome
-                                        ? (dark ? .28 : .20)
-                                        : (dark ? .38 : .30)))
-                            : .94),
+                                  ? (dark ? .78 : .86)
+                                  : (dark ? .86 : .92))
+                            : (dark ? .94 : .96)),
             ),
             border: Border.all(
               color: scheme.onSurface.withValues(
-                alpha: floating ? (dark ? .25 : .14) : (dark ? .12 : .07),
+                alpha: floating ? (dark ? .14 : .08) : (dark ? .10 : .06),
               ),
-              width: floating ? .8 : .6,
+              width: .7,
             ),
           ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.white.withValues(
-                    alpha: floating ? (dark ? .24 : .43) : (dark ? .05 : .09),
-                  ),
-                  if (floating)
-                    Colors.white.withValues(alpha: dark ? .045 : .08),
-                  Colors.white.withValues(alpha: .01),
-                ],
-                stops: floating ? const [0, .20, 1] : null,
-              ),
-            ),
-            child: Padding(
-              padding: widget.padding,
-              child: Material(
-                type: MaterialType.transparency,
-                child: widget.child,
-              ),
+          child: Padding(
+            padding: widget.padding,
+            child: Material(
+              type: MaterialType.transparency,
+              child: widget.child,
             ),
           ),
         ),

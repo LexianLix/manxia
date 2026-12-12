@@ -131,7 +131,7 @@ class _ManxiaAppState extends State<ManxiaApp> {
           (appearance.wallpaper == null || !appearance.follow) &&
               theme['seed'] == null &&
               !library.option<bool>('highContrast', false)
-          ? (dark ? const Color(0xffE68A73) : const Color(0xff9E4735))
+          ? (dark ? const Color(0xffF0645B) : const Color(0xffE5483F))
           : null,
       brightness: dark ? Brightness.dark : Brightness.light,
       surface: appearance.wallpaper != null && appearance.follow
@@ -140,6 +140,12 @@ class _ManxiaAppState extends State<ManxiaApp> {
               dark ? 'darkSurface' : 'lightSurface',
               RoomAppearance.surface(seed, dark),
             ),
+      surfaceContainerLowest: dark
+          ? const Color(0xff181A20)
+          : const Color(0xffFFFFFF),
+      surfaceContainerLow: dark
+          ? const Color(0xff14161B)
+          : const Color(0xffF3F3F0),
     );
     return ThemeData(
       useMaterial3: true,

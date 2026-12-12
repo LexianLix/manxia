@@ -37,12 +37,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -280));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -120));
       await tester.pumpAndSettle();
       expect(find.text('第1话'), findsOneWidget);
       int rendered() => tester
-          .widgetList<OutlinedButton>(find.byType(OutlinedButton))
-          .where((w) => w.key is ValueKey<String>)
+          .widgetList<Container>(find.byType(Container))
+          .where(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key as ValueKey<String>).value.startsWith('/'),
+          )
           .length;
       expect(rendered(), lessThan(60));
       await tester.tap(find.byTooltip('切换倒序'));

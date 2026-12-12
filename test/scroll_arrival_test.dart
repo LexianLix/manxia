@@ -5,7 +5,7 @@ import 'package:manxia/ui/scroll_arrival.dart';
 void main() {
   for (final reduced in [false, true]) {
     testWidgets(
-      'catalog reveal starts only when scrolled into view, reduced=$reduced',
+      '120Hz scroll arrival renders directly inside RepaintBoundary without per-card Opacity saveLayer, reduced=$reduced',
       (tester) async {
         final controller = ScrollController();
         addTearDown(controller.dispose);
@@ -38,25 +38,16 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final leaf = find.descendant(
-          of: find.byType(ScrollArrival),
-          matching: find.byType(Opacity),
+        expect(
+          find.descendant(
+            of: find.byType(ScrollArrival),
+            matching: find.byType(Opacity),
+          ),
+          findsNothing,
         );
-        expect(tester.widget<Opacity>(leaf).opacity, reduced ? 1 : .35);
         controller.jumpTo(700);
         await tester.pump();
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 80));
-        final midway = tester.widget<Opacity>(leaf).opacity;
-        expect(midway, greaterThan(.35));
-        if (!reduced) expect(midway, lessThan(1));
-        await tester.pumpAndSettle();
-        expect(tester.widget<Opacity>(leaf).opacity, 1);
-        controller.jumpTo(0);
-        await tester.pumpAndSettle();
-        controller.jumpTo(700);
-        await tester.pump();
-        expect(tester.widget<Opacity>(leaf).opacity, 1);
+        expect(find.text('new comic'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },

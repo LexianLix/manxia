@@ -9,6 +9,7 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'comic_image.dart';
 import 'room_motion.dart';
 import 'reader_zoom.dart';
+import 'ai_super_resolution.dart';
 
 class ReaderControl extends ChangeNotifier {
   final Set<String> decodedUrls = {};
@@ -760,6 +761,16 @@ class _PagePictureState extends State<PagePicture> {
   void initState() {
     super.initState();
     widget.registerZoom?.call(this, zoomAt);
+    _prepareSuperRes();
+  }
+
+  ui.FragmentShader? _superResShader;
+  void _prepareSuperRes() {
+    SuperResolutionEngine.ensureLoaded().then((program) {
+      if (mounted && program != null) {
+        setState(() => _superResShader = program.fragmentShader());
+      }
+    });
   }
 
   @override
@@ -852,6 +863,7 @@ class _PagePictureState extends State<PagePicture> {
     widget.registerZoom?.call(this, null);
     if (listener != null) stream?.removeListener(listener!);
     frame?.dispose();
+    _superResShader?.dispose();
     super.dispose();
   }
 
@@ -948,6 +960,7 @@ class _PagePictureState extends State<PagePicture> {
             }
           });
         }
+        final sr = SuperResScope.of(c);
         return GestureDetector(
           onLongPress: openZoom,
           child: SizedBox(
@@ -959,6 +972,9 @@ class _PagePictureState extends State<PagePicture> {
                 source,
                 widget.curl,
                 widget.alignment,
+                superResMode: sr.mode,
+                superResStrength: sr.strength,
+                superResShader: _superResShader,
               ),
             ),
           ),
@@ -969,11 +985,22 @@ class _PagePictureState extends State<PagePicture> {
 }
 
 class _PicturePainter extends CustomPainter {
-  _PicturePainter(this.image, this.source, this.curl, this.alignment);
+  _PicturePainter(
+    this.image,
+    this.source,
+    this.curl,
+    this.alignment, {
+    this.superResMode = SuperResMode.off,
+    this.superResStrength = 0.85,
+    this.superResShader,
+  });
   final ui.Image image;
   final Rect source;
   final double curl;
   final Alignment alignment;
+  final SuperResMode superResMode;
+  final double superResStrength;
+  final ui.FragmentShader? superResShader;
   @override
   void paint(Canvas canvas, Size size) {
     final fitted = applyBoxFit(BoxFit.contain, source.size, size);
@@ -1076,11 +1103,14 @@ class _PicturePainter extends CustomPainter {
       mesh.dispose();
       return;
     }
-    canvas.drawImageRect(
-      image,
-      source,
-      rect,
-      Paint()..filterQuality = FilterQuality.medium,
+    SuperResolutionEngine.paintImage(
+      canvas,
+      image: image,
+      source: source,
+      dest: rect,
+      mode: superResMode,
+      strength: superResStrength,
+      shader: superResShader,
     );
   }
 
@@ -1089,7 +1119,10 @@ class _PicturePainter extends CustomPainter {
       old.image != image ||
       old.source != source ||
       old.curl != curl ||
-      old.alignment != alignment;
+      old.alignment != alignment ||
+      old.superResMode != superResMode ||
+      old.superResStrength != superResStrength ||
+      old.superResShader != superResShader;
 }
 
 class _ImageZoomDialog extends StatefulWidget {

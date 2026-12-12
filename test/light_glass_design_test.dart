@@ -42,8 +42,8 @@ void main() {
     final scheme = Theme.of(
       tester.element(find.byType(Scaffold).first),
     ).colorScheme;
-    expect(scheme.surface, const Color(0xffF7F4EE));
-    expect(scheme.primary, const Color(0xff9E4735));
+    expect(scheme.surface, const Color(0xffF8F8F6));
+    expect(scheme.primary, const Color(0xffE5483F));
     expect(find.byType(RoomHome), findsOneWidget);
     expect(find.text('书库暂无漫画'), findsOneWidget);
     await tester.tap(find.byTooltip('我的'));

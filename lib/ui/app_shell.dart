@@ -937,6 +937,184 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     ),
   );
 
+  Widget _freshReleasesStrip(List<Comic> books) {
+    if (books.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final library = widget.library;
+    final updated = books
+        .where((b) => library.updates[b.path]?['changed'] == true)
+        .toList();
+    final recent = books
+        .where((b) => library.updates[b.path]?['changed'] != true)
+        .take(math.max(0, 8 - updated.length))
+        .toList();
+    final items = [...updated, ...recent];
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              LocalizedText(
+                updated.isNotEmpty ? '追更速递' : '最近常看',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurfaceVariant,
+                  letterSpacing: .3,
+                ),
+              ),
+              if (updated.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${updated.length} 话更新',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        SizedBox(
+          key: const ValueKey('fresh-releases-strip'),
+          height: 86,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 14),
+            itemBuilder: (context, i) {
+              final book = items[i];
+              final isNew = library.updates[book.path]?['changed'] == true;
+              return GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  if (isNew) {
+                    open(book);
+                  } else {
+                    continueBook(book);
+                  }
+                },
+                onLongPress: () => open(book),
+                child: SizedBox(
+                  width: 64,
+                  child: Column(
+                    children: [
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            width: 60,
+                            height: 60,
+                            padding: const EdgeInsets.all(2.5),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: isNew
+                                  ? const LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        Color(0xffFF6B57),
+                                        Color(0xffE5483F),
+                                        Color(0xffC62828),
+                                      ],
+                                    )
+                                  : null,
+                              border: isNew
+                                  ? null
+                                  : Border.all(
+                                      color: scheme.onSurface.withValues(
+                                        alpha: dark ? .16 : .12,
+                                      ),
+                                      width: 1.2,
+                                    ),
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: scheme.surface,
+                              ),
+                              child: ClipOval(
+                                child: ComicCover(
+                                  book,
+                                  web: widget.web,
+                                  cacheWidth: 160,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (isNew)
+                            Positioned(
+                              right: -2,
+                              bottom: 0,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: scheme.surface,
+                                    width: 1.6,
+                                  ),
+                                ),
+                                child: const LocalizedText(
+                                  '新',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        book.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: isNew ? FontWeight.w700 : FontWeight.w500,
+                          color: scheme.onSurface.withValues(
+                            alpha: isNew ? 1 : .78,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
   Widget _libraryView(double width) {
     final library = widget.library;
     final theme = Theme.of(context);
@@ -994,7 +1172,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
+              _freshReleasesStrip(books),
               RoomHome(
                 library: library,
                 web: widget.web,
@@ -1006,14 +1185,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 onUpdates: showUpdates,
                 onDiscover: () => navigate(1),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 22),
               Row(
                 children: [
                   LocalizedText(
                     '我的藏书',
                     style: theme.textTheme.titleLarge?.copyWith(
-                      fontFamily: 'ArchiveSerif',
                       fontWeight: FontWeight.w700,
+                      fontSize: 19,
                     ),
                   ),
                   if (books.isNotEmpty) ...[
@@ -1024,21 +1203,35 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: .10),
+                        color: scheme.onSurface.withValues(
+                          alpha: dark ? .10 : .06,
+                        ),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: ManxiaOdometerText(
                         '${books.length}',
                         style: TextStyle(
                           fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.primary,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                     ),
                   ],
                   const Spacer(),
-                  if (books.isNotEmpty)
+                  if (books.isNotEmpty) ...[
+                    SizedBox(
+                      width: 146,
+                      child: ManxiaLensTabs<String>(
+                        key: const ValueKey('shelf-view-switch'),
+                        expand: true,
+                        value: layout,
+                        labels: const {'grid': '大封面', 'cabinet': '3D 书脊'},
+                        onChanged: (next) =>
+                            library.setOption('shelfPresentation', next),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
                     IconButton(
                       tooltip: translate(
                         '在书架中搜索',
@@ -1050,23 +1243,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         if (!shelfSearch) shelfQuery.clear();
                       }),
                       icon: Icon(
-                        shelfSearch ? Icons.close_rounded : Icons.filter_alt_outlined,
+                        shelfSearch
+                            ? Icons.close_rounded
+                            : Icons.filter_alt_outlined,
                         size: 20,
                       ),
                     ),
+                  ],
                 ],
               ),
-              if (books.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                ManxiaLensTabs<String>(
-                  key: const ValueKey('shelf-view-switch'),
-                  expand: true,
-                  value: layout,
-                  labels: const {'grid': '大封面', 'cabinet': '3D 书脊'},
-                  onChanged: (next) =>
-                      library.setOption('shelfPresentation', next),
-                ),
-              ],
               if (shelfSearch)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -1076,15 +1261,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       filled: true,
-                      fillColor: scheme.surfaceContainerLowest.withValues(
-                        alpha: dark ? .72 : .92,
-                      ),
+                      fillColor: dark ? const Color(0xff181A20) : Colors.white,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 11,
                       ),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(18),
                         borderSide: BorderSide(
                           color: scheme.onSurface.withValues(alpha: .10),
                         ),
@@ -1094,7 +1277,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
             ],
           ),
         ),
@@ -1137,7 +1320,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 web: widget.web,
                 onOpen: open,
                 onManage: showCoverActions,
-                minItemWidth: 148,
+                minItemWidth: 108,
               ),
             ),
           ),
@@ -1457,19 +1640,19 @@ class ComicGrid extends StatelessWidget {
                       library?.updates[comic.path]?['changed'] == true;
                   return Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(11),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(
-                            alpha: dark ? .36 : .14,
+                            alpha: dark ? .30 : .10,
                           ),
-                          blurRadius: 16,
-                          offset: const Offset(0, 7),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
                         ),
                       ],
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(11),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [

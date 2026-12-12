@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 
 import '../data/dm5_source.dart';
 import '../data/library.dart';
+import '../data/manga_translator.dart';
 import 'advanced_settings.dart';
+import 'ai_super_resolution.dart';
 import 'appearance_settings.dart';
 import 'browse_chrome.dart';
 import 'history_page.dart';
 import 'localized_text.dart';
+import 'manga_translate_overlay.dart';
 import 'manxia_motion_kit.dart';
 import 'offline_page.dart';
 import 'room_design.dart';
@@ -67,6 +70,83 @@ class SettingsPage extends StatelessWidget {
       ),
     ),
   );
+
+  void _openAiTools(BuildContext context) {
+    final currentConfig = MangaTranslatorConfig.fromOptions(library.options);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => MangaTranslatorConfigSheet(
+        initial: currentConfig,
+        onSave: (next) => library.setOption('translator', next.toJson()),
+      ),
+    );
+  }
+
+  void _openSuperResSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: StatefulBuilder(
+          builder: (c, update) {
+            final active = SuperResMode.fromId(
+              library.option<String>('superResMode', 'anime4k'),
+            );
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const LocalizedText(
+                    'AI 超分超清画质',
+                    style: TextStyle(
+                      fontFamily: 'ArchiveSerif',
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  LocalizedText(
+                    '基于 GPU 着色器实时 120Hz 超分锐化，无需联网即可拯救糊图漫画。',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Theme.of(c).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  for (final mode in SuperResMode.values)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      selected: active == mode,
+                      leading: Icon(
+                        active == mode
+                            ? Icons.check_circle_rounded
+                            : Icons.auto_fix_high_outlined,
+                      ),
+                      title: LocalizedText(mode.label),
+                      subtitle: LocalizedText(
+                        mode.description,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onTap: () {
+                        library.setOption('superResMode', mode.id);
+                        update(() {});
+                      },
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 
   Widget _entry(
     BuildContext context, {
@@ -136,25 +216,30 @@ class SettingsPage extends StatelessWidget {
                     ),
                   ),
                 ),
-                // Editorial Reading Snapshot Card
+                // Crisp Gallery Reading Snapshot Card
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
                     vertical: 18,
                   ),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: dark
-                          ? [const Color(0xff1D1B22), const Color(0xff141318)]
-                          : [const Color(0xffF2E9DB), const Color(0xffFAF6EF)],
-                    ),
+                    color: dark ? const Color(0xff181A20) : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: scheme.onSurface.withValues(alpha: dark ? .10 : .07),
-                      width: .8,
+                      color: scheme.onSurface.withValues(
+                        alpha: dark ? .09 : .06,
+                      ),
+                      width: .7,
                     ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: dark ? .20 : .035,
+                        ),
+                        blurRadius: 16,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
                   child: Row(
                     children: [
@@ -166,7 +251,34 @@ class SettingsPage extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
+                RoomGroupedSection(
+                  children: [
+                    _entry(
+                      context,
+                      title: 'AI 超分超清画质',
+                      subtitle: SuperResMode.fromId(
+                        library.option<String>('superResMode', 'anime4k'),
+                      ).label,
+                      icon: Icons.auto_fix_high_rounded,
+                      color: scheme.primary,
+                      onTap: () => _openSuperResSheet(context),
+                    ),
+                    _entry(
+                      context,
+                      title: '外国漫画一键实时翻译',
+                      subtitle: MangaTranslatorConfig.fromOptions(
+                        library.options,
+                      ).configured
+                          ? '已配置 AI 视觉模型 · 阅读器内一键翻译'
+                          : '支持日漫 / 韩漫 / 美漫气泡嵌字翻译',
+                      icon: Icons.translate_rounded,
+                      color: const Color(0xff2B7BF4),
+                      onTap: () => _openAiTools(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
                 RoomGroupedSection(
                   children: [
                     _entry(

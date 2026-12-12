@@ -356,7 +356,7 @@ class _DetailPageState extends State<DetailPage> {
           key: coverKey,
         ),
       );
-      final coverWidth = compact ? 152.0 : 186.0;
+      final coverWidth = compact ? 114.0 : 148.0;
       final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
       return Scaffold(
         extendBody: true,
@@ -512,6 +512,14 @@ class _DetailPageState extends State<DetailPage> {
                         child: FilledButton.icon(
                           key: const ValueKey('detail-read'),
                           style: FilledButton.styleFrom(
+                            backgroundColor:
+                                Theme.of(context).brightness == Brightness.dark
+                                ? Colors.white
+                                : const Color(0xff161618),
+                            foregroundColor:
+                                Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xff161618)
+                                : Colors.white,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 18,
                               vertical: 13,
@@ -597,18 +605,25 @@ class _DetailPageState extends State<DetailPage> {
                             top: 0,
                             left: 0,
                             right: 0,
-                            height: topInset + 330,
+                            height: topInset + 210,
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                CoverAtmosphere(
-                                  url: coverComic.cover,
-                                  web: widget.web,
-                                  coverWidth: ComicCover.decodeWidth(
-                                    context,
-                                    coverWidth,
+                                Opacity(
+                                  opacity:
+                                      Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? .55
+                                      : .24,
+                                  child: CoverAtmosphere(
+                                    url: coverComic.cover,
+                                    web: widget.web,
+                                    coverWidth: ComicCover.decodeWidth(
+                                      context,
+                                      coverWidth,
+                                    ),
+                                    motion: widget.library.motion,
                                   ),
-                                  motion: widget.library.motion,
                                 ),
                                 DecoratedBox(
                                   decoration: BoxDecoration(
@@ -617,12 +632,12 @@ class _DetailPageState extends State<DetailPage> {
                                       end: Alignment.bottomCenter,
                                       colors: [
                                         Theme.of(context).colorScheme.surface
-                                            .withValues(alpha: .15),
+                                            .withValues(alpha: .08),
                                         Theme.of(context).colorScheme.surface
-                                            .withValues(alpha: .72),
+                                            .withValues(alpha: .76),
                                         Theme.of(context).colorScheme.surface,
                                       ],
-                                      stops: const [0, .68, 1],
+                                      stops: const [0, .66, 1],
                                     ),
                                   ),
                                 ),
@@ -631,108 +646,134 @@ class _DetailPageState extends State<DetailPage> {
                           ),
                         Padding(
                           padding: EdgeInsets.fromLTRB(
-                            compact ? 24 : 60,
-                            topInset + 14,
-                            compact ? 24 : 60,
+                            compact ? 20 : 60,
+                            topInset + 10,
+                            compact ? 20 : 60,
                             16,
                           ),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Center(child: cover(coverWidth)),
-                              const SizedBox(height: 20),
-                              LocalizedText(
-                                comic.title,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'ArchiveSerif',
-                                  fontSize: compact ? 25 : 34,
-                                  height: 1.25,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                alignment: WrapAlignment.center,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 8,
-                                runSpacing: 4,
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (comic.author.isNotEmpty)
-                                    Text(
-                                      comic.author,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: quiet(context),
-                                      ),
+                                  cover(coverWidth),
+                                  const SizedBox(width: 18),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const SizedBox(height: 4),
+                                        LocalizedText(
+                                          comic.title,
+                                          maxLines: 3,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: 'ArchiveSerif',
+                                            fontSize: compact ? 22 : 30,
+                                            height: 1.24,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Wrap(
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: [
+                                            if (comic.author.isNotEmpty)
+                                              Text(
+                                                comic.author,
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: quiet(context),
+                                                ),
+                                              ),
+                                            if (comic.author.isNotEmpty)
+                                              Text(
+                                                '·',
+                                                style: TextStyle(
+                                                  color: quiet(context),
+                                                ),
+                                              ),
+                                            Text(
+                                              sourceName,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                color: quiet(context),
+                                              ),
+                                            ),
+                                            Text(
+                                              '·',
+                                              style: TextStyle(
+                                                color: quiet(context),
+                                              ),
+                                            ),
+                                            LocalizedText(
+                                              stateLabel,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                color: quiet(context),
+                                              ),
+                                            ),
+                                            if (!ready)
+                                              const SizedBox.square(
+                                                dimension: 12,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 1.8,
+                                                    ),
+                                              ),
+                                          ],
+                                        ),
+                                        if (comic.tags.isNotEmpty) ...[
+                                          const SizedBox(height: 12),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: [
+                                              for (final tag in comic.tags.take(
+                                                4,
+                                              ))
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 9,
+                                                        vertical: 4,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .onSurface
+                                                        .withValues(alpha: .06),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          8,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    tag,
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ],
                                     ),
-                                  Text(
-                                    '·',
-                                    style: TextStyle(color: quiet(context)),
                                   ),
-                                  Text(
-                                    sourceName,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: quiet(context),
-                                    ),
-                                  ),
-                                  Text(
-                                    '·',
-                                    style: TextStyle(color: quiet(context)),
-                                  ),
-                                  LocalizedText(
-                                    stateLabel,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: quiet(context),
-                                    ),
-                                  ),
-                                  if (!ready)
-                                    const SizedBox.square(
-                                      dimension: 13,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 1.8,
-                                      ),
-                                    ),
                                 ],
                               ),
-                              if (comic.tags.isNotEmpty) ...[
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  alignment: WrapAlignment.center,
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  children: [
-                                    for (final tag in comic.tags.take(4))
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primary
-                                              .withValues(alpha: .09),
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          tag,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w500,
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.primary,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
                               if (comic.description.isNotEmpty) ...[
                                 const SizedBox(height: 18),
                                 LayoutBuilder(
@@ -980,34 +1021,31 @@ class _DetailPageState extends State<DetailPage> {
                     animate: widget.library.motion,
                     sliver: SliverPadding(
                       padding: EdgeInsets.fromLTRB(
-                        compact ? 26 : 60,
+                        compact ? 20 : 60,
                         0,
-                        compact ? 26 : 60,
-                        45,
+                        compact ? 20 : 60,
+                        96,
                       ),
                       sliver: SliverLayoutBuilder(
                         builder: (context, constraints) {
-                          final columns = constraints.crossAxisExtent < 500
-                              ? 2
-                              : 4;
-                          final rows = (ordered.length / columns).ceil();
-                          final gridExtent = rows == 0
-                              ? 0
-                              : rows * 48 + (rows - 1) * 11;
-                          // Keep a short group's first row at the same scroll
-                          // position. This is virtual trailing space, not an
-                          // eager list or a second laid-out chapter catalog.
+                          final scheme = Theme.of(context).colorScheme;
+                          final dark = scheme.brightness == Brightness.dark;
+                          final cardBg = dark
+                              ? const Color(0xff181A20)
+                              : Colors.white;
+                          const rowExtent = 56.0;
+                          final listExtent = ordered.length * rowExtent;
                           final trailing = ordered.isEmpty
                               ? 0.0
                               : math.max(
                                   0.0,
                                   constraints.viewportMainAxisExtent -
-                                      gridExtent -
-                                      45,
+                                      listExtent -
+                                      96,
                                 );
                           return SliverMainAxisGroup(
                             slivers: [
-                              SliverGrid(
+                              SliverList(
                                 delegate: SliverChildBuilderDelegate((
                                   context,
                                   i,
@@ -1015,70 +1053,167 @@ class _DetailPageState extends State<DetailPage> {
                                   final chapter = ordered[i];
                                   final marked =
                                       history?.chapterPath == chapter.path;
-                                  return OutlinedButton(
+                                  final isRead = widget.library.chapterRead(
+                                    comic,
+                                    chapter.path,
+                                  );
+                                  final number = ascending
+                                      ? i + 1
+                                      : ordered.length - i;
+                                  final first = i == 0;
+                                  final last = i == ordered.length - 1;
+                                  final rowRadius = BorderRadius.vertical(
+                                    top: first
+                                        ? const Radius.circular(18)
+                                        : Radius.zero,
+                                    bottom: last
+                                        ? const Radius.circular(18)
+                                        : Radius.zero,
+                                  );
+                                  final borderColor = scheme.onSurface
+                                      .withValues(alpha: dark ? .08 : .06);
+                                  return Container(
                                     key: ValueKey(chapter.path),
-                                    onPressed: () => read(
-                                      comic,
-                                      chapter,
-                                      visible.reversed.toList(),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      alignment: Alignment.centerLeft,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 13,
-                                      ),
-                                      side: BorderSide(
-                                        color: marked
-                                            ? Theme.of(
-                                                context,
-                                              ).colorScheme.primary
-                                            : Theme.of(context).dividerColor,
+                                    decoration: BoxDecoration(
+                                      color: marked
+                                          ? scheme.primary.withValues(
+                                              alpha: dark ? .14 : .06,
+                                            )
+                                          : cardBg,
+                                      borderRadius: rowRadius,
+                                      border: Border.all(
+                                        color: borderColor,
+                                        width: .5,
                                       ),
                                     ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: LocalizedText(
-                                            chapter.title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: marked
-                                                  ? Theme.of(
-                                                      context,
-                                                    ).colorScheme.primary
-                                                  : Theme.of(
-                                                      context,
-                                                    ).colorScheme.onSurface,
-                                            ),
-                                          ),
-                                        ),
-                                        if (marked)
-                                          const Icon(Icons.bookmark, size: 14),
-                                        ChapterOfflineBadge(
-                                          library: widget.library,
-                                          path: chapter.path,
-                                        ),
-                                        if (widget.library.chapterRead(
+                                    child: Material(
+                                      type: MaterialType.transparency,
+                                      child: InkWell(
+                                        borderRadius: rowRadius,
+                                        onTap: () => read(
                                           comic,
-                                          chapter.path,
-                                        ))
-                                          const Icon(
-                                            Icons.check_circle_outline,
-                                            size: 14,
+                                          chapter,
+                                          visible.reversed.toList(),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 14,
                                           ),
-                                      ],
+                                          child: Row(
+                                            children: [
+                                              SizedBox(
+                                                width: 30,
+                                                child: Text(
+                                                  number.toString().padLeft(
+                                                    2,
+                                                    '0',
+                                                  ),
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures(),
+                                                    ],
+                                                    color: marked
+                                                        ? scheme.primary
+                                                        : scheme.onSurfaceVariant
+                                                              .withValues(
+                                                                alpha: isRead
+                                                                    ? .45
+                                                                    : .72,
+                                                              ),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: LocalizedText(
+                                                  chapter.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: marked
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w500,
+                                                    color: marked
+                                                        ? scheme.primary
+                                                        : isRead
+                                                        ? scheme.onSurfaceVariant
+                                                              .withValues(
+                                                                alpha: .65,
+                                                              )
+                                                        : scheme.onSurface,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (marked)
+                                                Container(
+                                                  margin: const EdgeInsets.only(
+                                                    left: 8,
+                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 2.5,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: scheme.primary,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          999,
+                                                        ),
+                                                  ),
+                                                  child: const LocalizedText(
+                                                    '上次看到',
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ChapterOfflineBadge(
+                                                library: widget.library,
+                                                path: chapter.path,
+                                              ),
+                                              if (isRead && !marked)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        left: 6,
+                                                      ),
+                                                  child: Icon(
+                                                    Icons.check_circle_outline,
+                                                    size: 15,
+                                                    color: scheme
+                                                        .onSurfaceVariant
+                                                        .withValues(alpha: .55),
+                                                  ),
+                                                )
+                                              else if (!marked)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        left: 6,
+                                                      ),
+                                                  child: Icon(
+                                                    Icons.chevron_right_rounded,
+                                                    size: 18,
+                                                    color: scheme.onSurface
+                                                        .withValues(alpha: .26),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   );
                                 }, childCount: ordered.length),
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: columns,
-                                      mainAxisExtent: 48,
-                                      mainAxisSpacing: 11,
-                                      crossAxisSpacing: 11,
-                                    ),
                               ),
                               if (trailing > 0)
                                 SliverToBoxAdapter(

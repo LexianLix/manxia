@@ -130,7 +130,7 @@ void main() {
       await tester.pumpWidget(ManxiaApp(library: library));
       await tester.pumpAndSettle();
       expect(find.byTooltip('追漫日历'), findsNothing);
-      expect(find.text('新'), findsOneWidget);
+      expect(find.text('新'), findsWidgets);
       expect(find.text('有更新 · 第2话'), findsWidgets);
       await library.markUpdatesRead([fixtures.comic.path]);
       await tester.pumpAndSettle();

@@ -48,10 +48,26 @@ class RoomGroupedSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
+    final dark = scheme.brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xff181A20) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: scheme.onSurface.withValues(alpha: dark ? .08 : .06),
+          width: .7,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? .20 : .035),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Material(
-        color: scheme.surfaceContainerLowest.withValues(alpha: .77),
+        type: MaterialType.transparency,
         child: Column(
           children: [
             for (var i = 0; i < children.length; i++) ...[

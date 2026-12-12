@@ -399,7 +399,9 @@ class _FrostedNavigationState extends State<FrostedNavigation>
                                       ),
                                     ),
                                   ),
-                                  _refraction(scheme, dark),
+                                  // 120Hz optimization: avoid nested second
+                                  // BackdropFilter over scrolling content;
+                                  // WaterDropPainter renders crisp spring glass.
                                   // Keep glyphs above the optical layer. Sampling
                                   // them through a moving lens displaced their
                                   // visible pixels despite stable layout anchors.
@@ -452,33 +454,6 @@ class _FrostedNavigationState extends State<FrostedNavigation>
               },
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _refraction(ColorScheme scheme, bool dark) {
-    final head = 7 + lens.value * innerWidth;
-    final painter = WaterDropPainter(
-      head: head,
-      tail:
-          7 +
-          (widget.liquid && !reduced ? tail.value : lens.value) * innerWidth,
-      width: math.min(34, lensWidth * innerWidth - 8),
-      press: contact.value,
-      color: scheme.primary,
-      dark: dark,
-      centerY: iconY,
-    );
-    final bounds = painter.contour().getBounds();
-    return Positioned.fromRect(
-      rect: bounds,
-      child: IgnorePointer(
-        child: GlassLens(
-          enabled: !widget.embedded && widget.highQuality && widget.liquid,
-          center: Offset(head, iconY) - bounds.topLeft,
-          strength: .14 + contact.value * .22,
-          clipper: _DropClipper(painter, bounds.topLeft),
         ),
       ),
     );
@@ -578,18 +553,6 @@ class _FrostedNavigationState extends State<FrostedNavigation>
       ),
     );
   }
-}
-
-/// Two linked volumes form one closed contour. Only this small path repaints;
-/// the expensive backdrop remains stationary throughout a drag or spring.
-class _DropClipper extends CustomClipper<Path> {
-  _DropClipper(this.painter, this.origin);
-  final Offset origin;
-  final WaterDropPainter painter;
-  @override
-  Path getClip(Size size) => painter.contour().shift(-origin);
-  @override
-  bool shouldReclip(_DropClipper old) => painter.shouldRepaint(old.painter);
 }
 
 class WaterDropPainter extends CustomPainter {

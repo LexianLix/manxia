@@ -18,7 +18,9 @@ void main() {
             high: high,
             child: MediaQuery(
               data: MediaQueryData(highContrast: contrast),
-              child: const Scaffold(appBar: RoomGlassBar(title: '阅读统计')),
+              child: const Scaffold(
+                body: MilkGlass(role: GlassRole.floating, child: Text('阅读统计')),
+              ),
             ),
           ),
         ),

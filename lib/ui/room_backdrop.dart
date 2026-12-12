@@ -49,21 +49,19 @@ class _RoomBackdropState extends State<RoomBackdrop> {
                     if (data == null) {
                       return DecoratedBox(
                         decoration: BoxDecoration(
-                          gradient: RadialGradient(
-                            center: const Alignment(0, -1.15),
-                            radius: 1.35,
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
                             colors: dark
                                 ? [
-                                    scheme.primary.withValues(alpha: .16),
-                                    const Color(0xff16171E),
+                                    const Color(0xff15171F),
                                     scheme.surface,
                                   ]
                                 : [
-                                    const Color(0xffEFE5D6),
-                                    const Color(0xffF4EFE6),
+                                    const Color(0xffFFFFFF),
                                     scheme.surface,
                                   ],
-                            stops: const [0, .42, 1],
+                            stops: const [0, .38],
                           ),
                         ),
                       );

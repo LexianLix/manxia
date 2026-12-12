@@ -130,20 +130,20 @@ void main() {
             (w) =>
                 w is Positioned &&
                 w.child is IgnorePointer &&
-                (w.child as IgnorePointer).child is GlassLens,
+                (w.child as IgnorePointer).child is CustomPaint,
           ),
         );
-    final lens = stack.children.indexWhere(
+    final drop = stack.children.indexWhere(
       (w) =>
           w is Positioned &&
           w.child is IgnorePointer &&
-          (w.child as IgnorePointer).child is GlassLens,
+          (w.child as IgnorePointer).child is CustomPaint,
     );
     final glyph = stack.children.indexWhere((w) => w.key == const ValueKey(0));
     expect(
-      lens,
+      drop,
       lessThan(glyph),
-      reason: 'Refraction must never resample and visually shift the glyphs.',
+      reason: 'WaterDrop highlight must stay behind stationary glyphs.',
     );
     final positions = [
       for (var i = 0; i < 4; i++)

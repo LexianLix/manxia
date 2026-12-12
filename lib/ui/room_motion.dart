@@ -65,16 +65,17 @@ class RoomPageTransitions extends PageTransitionsBuilder {
           child: child,
         );
       }
-      return Opacity(
-        opacity: RoomMotion.routeCovered(secondary.value),
+      final t = RoomMotion.ease.transform(secondary.value);
+      return FractionalTranslation(
+        translation: Offset(-.18 * t, 0),
         child: child,
       );
     },
   );
   @override
-  Duration get transitionDuration => RoomMotion.scene;
+  Duration get transitionDuration => const Duration(milliseconds: 240);
   @override
-  Duration get reverseTransitionDuration => RoomMotion.scene;
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
 
   @override
   Widget buildTransitions<T>(
@@ -98,15 +99,17 @@ class RoomPageTransitions extends PageTransitionsBuilder {
             child: child,
           );
         }
+        // Pure GPU transform slide — zero full-screen Opacity saveLayer!
         final t = RoomMotion.ease.transform(animation.value);
         final depth = RoomMotion.ease.transform(secondaryAnimation.value);
-        final enter = RoomMotion.routeEnter(animation.value);
-        final leave = RoomMotion.routeCovered(secondaryAnimation.value);
-        return Transform.translate(
-          offset: Offset(0, 20 * (1 - t) - 6 * depth),
-          child: Transform.scale(
-            scale: 1 - .022 * (1 - t) - .012 * depth,
-            child: Opacity(opacity: enter * leave, child: child!),
+        return FractionalTranslation(
+          translation: Offset((1 - t) - .18 * depth, 0),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: .14 * depth),
+            ),
+            child: child!,
           ),
         );
       },
