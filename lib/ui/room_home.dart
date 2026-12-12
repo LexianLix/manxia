@@ -23,6 +23,7 @@ class RoomHome extends StatelessWidget {
     required this.onQueue,
     required this.onUpdates,
     this.onDiscover,
+    this.onBookOrigin,
     this.showHeading = false,
   });
 
@@ -32,6 +33,7 @@ class RoomHome extends StatelessWidget {
   final ValueChanged<Comic> onRead, onOpen;
   final VoidCallback onSettings, onQueue, onUpdates;
   final VoidCallback? onDiscover;
+  final void Function(Comic comic, Rect rect)? onBookOrigin;
   final bool showHeading;
 
   static double progress(ReadingRecord record) => record.total <= 0
@@ -152,6 +154,16 @@ class RoomHome extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
     final pct = (progress(record) * 100).round();
+    final coverKey = GlobalKey();
+    void reportOrigin() {
+      final box = coverKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) {
+        onBookOrigin?.call(
+          record.comic,
+          box.localToGlobal(Offset.zero) & box.size,
+        );
+      }
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -177,15 +189,20 @@ class RoomHome extends StatelessWidget {
         child: InkWell(
           onTap: () {
             HapticFeedback.selectionClick();
+            reportOrigin();
             onRead(record.comic);
           },
-          onLongPress: () => onOpen(record.comic),
+          onLongPress: () {
+            reportOrigin();
+            onOpen(record.comic);
+          },
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
+                  key: coverKey,
                   width: 74,
                   height: 104,
                   decoration: BoxDecoration(

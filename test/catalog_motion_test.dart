@@ -41,7 +41,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('第1话'), findsOneWidget);
       int rendered() => tester
-          .widgetList<Container>(find.byType(Container))
+          .widgetList<ClipRRect>(find.byType(ClipRRect))
           .where(
             (w) =>
                 w.key is ValueKey<String> &&

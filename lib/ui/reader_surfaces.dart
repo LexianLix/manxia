@@ -761,16 +761,6 @@ class _PagePictureState extends State<PagePicture> {
   void initState() {
     super.initState();
     widget.registerZoom?.call(this, zoomAt);
-    _prepareSuperRes();
-  }
-
-  ui.FragmentShader? _superResShader;
-  void _prepareSuperRes() {
-    SuperResolutionEngine.ensureLoaded().then((program) {
-      if (mounted && program != null) {
-        setState(() => _superResShader = program.fragmentShader());
-      }
-    });
   }
 
   @override
@@ -863,7 +853,6 @@ class _PagePictureState extends State<PagePicture> {
     widget.registerZoom?.call(this, null);
     if (listener != null) stream?.removeListener(listener!);
     frame?.dispose();
-    _superResShader?.dispose();
     super.dispose();
   }
 
@@ -966,15 +955,17 @@ class _PagePictureState extends State<PagePicture> {
           child: SizedBox(
             width: width,
             height: height,
-            child: CustomPaint(
-              painter: _PicturePainter(
-                bitmap,
-                source,
-                widget.curl,
-                widget.alignment,
-                superResMode: sr.mode,
-                superResStrength: sr.strength,
-                superResShader: _superResShader,
+            child: SuperResImageFilter(
+              mode: sr.mode,
+              strength: sr.strength,
+              child: CustomPaint(
+                painter: _PicturePainter(
+                  bitmap,
+                  source,
+                  widget.curl,
+                  widget.alignment,
+                  highQuality: sr.mode != SuperResMode.off,
+                ),
               ),
             ),
           ),
@@ -990,17 +981,13 @@ class _PicturePainter extends CustomPainter {
     this.source,
     this.curl,
     this.alignment, {
-    this.superResMode = SuperResMode.off,
-    this.superResStrength = 0.85,
-    this.superResShader,
+    this.highQuality = false,
   });
   final ui.Image image;
   final Rect source;
   final double curl;
   final Alignment alignment;
-  final SuperResMode superResMode;
-  final double superResStrength;
-  final ui.FragmentShader? superResShader;
+  final bool highQuality;
   @override
   void paint(Canvas canvas, Size size) {
     final fitted = applyBoxFit(BoxFit.contain, source.size, size);
@@ -1103,14 +1090,12 @@ class _PicturePainter extends CustomPainter {
       mesh.dispose();
       return;
     }
-    SuperResolutionEngine.paintImage(
-      canvas,
-      image: image,
-      source: source,
-      dest: rect,
-      mode: superResMode,
-      strength: superResStrength,
-      shader: superResShader,
+    canvas.drawImageRect(
+      image,
+      source,
+      rect,
+      Paint()
+        ..filterQuality = highQuality ? FilterQuality.high : FilterQuality.medium,
     );
   }
 
@@ -1120,9 +1105,7 @@ class _PicturePainter extends CustomPainter {
       old.source != source ||
       old.curl != curl ||
       old.alignment != alignment ||
-      old.superResMode != superResMode ||
-      old.superResStrength != superResStrength ||
-      old.superResShader != superResShader;
+      old.highQuality != highQuality;
 }
 
 class _ImageZoomDialog extends StatefulWidget {

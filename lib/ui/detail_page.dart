@@ -342,11 +342,9 @@ class _DetailPageState extends State<DetailPage> {
           ? '书源没有版权'
           : '重新加载';
 
-      Widget cover(double width) => ManxiaInteractiveBook3D(
+      Widget cover(double width) => SizedBox(
         width: width,
         height: width * 1.4,
-        radius: 14,
-        enabled: widget.library.motion,
         child: DetailCover(
           coverComic,
           web: widget.web,
@@ -1070,146 +1068,172 @@ class _DetailPageState extends State<DetailPage> {
                                         ? const Radius.circular(18)
                                         : Radius.zero,
                                   );
-                                  final borderColor = scheme.onSurface
+                                  final dividerColor = scheme.onSurface
                                       .withValues(alpha: dark ? .08 : .06);
-                                  return Container(
+                                  return ClipRRect(
                                     key: ValueKey(chapter.path),
-                                    decoration: BoxDecoration(
+                                    borderRadius: rowRadius,
+                                    child: ColoredBox(
                                       color: marked
-                                          ? scheme.primary.withValues(
-                                              alpha: dark ? .14 : .06,
+                                          ? Color.alphaBlend(
+                                              scheme.primary.withValues(
+                                                alpha: dark ? .14 : .06,
+                                              ),
+                                              cardBg,
                                             )
                                           : cardBg,
-                                      borderRadius: rowRadius,
-                                      border: Border.all(
-                                        color: borderColor,
-                                        width: .5,
-                                      ),
-                                    ),
-                                    child: Material(
-                                      type: MaterialType.transparency,
-                                      child: InkWell(
-                                        borderRadius: rowRadius,
-                                        onTap: () => read(
-                                          comic,
-                                          chapter,
-                                          visible.reversed.toList(),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 16,
-                                            vertical: 14,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              SizedBox(
-                                                width: 30,
-                                                child: Text(
-                                                  number.toString().padLeft(
-                                                    2,
-                                                    '0',
-                                                  ),
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w700,
-                                                    fontFeatures: const [
-                                                      FontFeature.tabularFigures(),
-                                                    ],
-                                                    color: marked
-                                                        ? scheme.primary
-                                                        : scheme.onSurfaceVariant
-                                                              .withValues(
-                                                                alpha: isRead
-                                                                    ? .45
-                                                                    : .72,
-                                                              ),
-                                                  ),
-                                                ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (!first)
+                                            Divider(
+                                              height: 0.6,
+                                              thickness: 0.6,
+                                              indent: 52,
+                                              endIndent: 16,
+                                              color: dividerColor,
+                                            ),
+                                          Material(
+                                            type: MaterialType.transparency,
+                                            child: InkWell(
+                                              onTap: () => read(
+                                                comic,
+                                                chapter,
+                                                visible.reversed.toList(),
                                               ),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: LocalizedText(
-                                                  chapter.title,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 14,
-                                                    fontWeight: marked
-                                                        ? FontWeight.w700
-                                                        : FontWeight.w500,
-                                                    color: marked
-                                                        ? scheme.primary
-                                                        : isRead
-                                                        ? scheme.onSurfaceVariant
-                                                              .withValues(
-                                                                alpha: .65,
-                                                              )
-                                                        : scheme.onSurface,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (marked)
-                                                Container(
-                                                  margin: const EdgeInsets.only(
-                                                    left: 8,
-                                                  ),
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 2.5,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: scheme.primary,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          999,
-                                                        ),
-                                                  ),
-                                                  child: const LocalizedText(
-                                                    '上次看到',
-                                                    style: TextStyle(
-                                                      fontSize: 10,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: Colors.white,
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 16,
+                                                      vertical: 14,
                                                     ),
-                                                  ),
+                                                child: Row(
+                                                  children: [
+                                                    SizedBox(
+                                                      width: 30,
+                                                      child: Text(
+                                                        number
+                                                            .toString()
+                                                            .padLeft(2, '0'),
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          fontFeatures: const [
+                                                            FontFeature.tabularFigures(),
+                                                          ],
+                                                          color: marked
+                                                              ? scheme.primary
+                                                              : scheme
+                                                                    .onSurfaceVariant
+                                                                    .withValues(
+                                                                      alpha: isRead
+                                                                          ? .45
+                                                                          : .72,
+                                                                    ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Expanded(
+                                                      child: LocalizedText(
+                                                        chapter.title,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          fontSize: 14,
+                                                          fontWeight: marked
+                                                              ? FontWeight.w700
+                                                              : FontWeight.w500,
+                                                          color: marked
+                                                              ? scheme.primary
+                                                              : isRead
+                                                              ? scheme
+                                                                    .onSurfaceVariant
+                                                                    .withValues(
+                                                                      alpha: .65,
+                                                                    )
+                                                              : scheme
+                                                                    .onSurface,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (marked)
+                                                      Container(
+                                                        margin:
+                                                            const EdgeInsets.only(
+                                                              left: 8,
+                                                            ),
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 8,
+                                                              vertical: 2.5,
+                                                            ),
+                                                        decoration: BoxDecoration(
+                                                          color: scheme.primary,
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                999,
+                                                              ),
+                                                        ),
+                                                        child:
+                                                            const LocalizedText(
+                                                              '上次看到',
+                                                              style: TextStyle(
+                                                                fontSize: 10,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: Colors
+                                                                    .white,
+                                                              ),
+                                                            ),
+                                                      ),
+                                                    ChapterOfflineBadge(
+                                                      library: widget.library,
+                                                      path: chapter.path,
+                                                    ),
+                                                    if (isRead && !marked)
+                                                      Padding(
+                                                        padding:
+                                                            const EdgeInsets.only(
+                                                              left: 6,
+                                                            ),
+                                                        child: Icon(
+                                                          Icons
+                                                              .check_circle_outline,
+                                                          size: 15,
+                                                          color: scheme
+                                                              .onSurfaceVariant
+                                                              .withValues(
+                                                                alpha: .55,
+                                                              ),
+                                                        ),
+                                                      )
+                                                    else if (!marked)
+                                                      Padding(
+                                                        padding:
+                                                            const EdgeInsets.only(
+                                                              left: 6,
+                                                            ),
+                                                        child: Icon(
+                                                          Icons
+                                                              .chevron_right_rounded,
+                                                          size: 18,
+                                                          color: scheme
+                                                              .onSurface
+                                                              .withValues(
+                                                                alpha: .26,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                  ],
                                                 ),
-                                              ChapterOfflineBadge(
-                                                library: widget.library,
-                                                path: chapter.path,
                                               ),
-                                              if (isRead && !marked)
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                        left: 6,
-                                                      ),
-                                                  child: Icon(
-                                                    Icons.check_circle_outline,
-                                                    size: 15,
-                                                    color: scheme
-                                                        .onSurfaceVariant
-                                                        .withValues(alpha: .55),
-                                                  ),
-                                                )
-                                              else if (!marked)
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                        left: 6,
-                                                      ),
-                                                  child: Icon(
-                                                    Icons.chevron_right_rounded,
-                                                    size: 18,
-                                                    color: scheme.onSurface
-                                                        .withValues(alpha: .26),
-                                                  ),
-                                                ),
-                                            ],
+                                            ),
                                           ),
-                                        ),
+                                        ],
                                       ),
                                     ),
                                   );

@@ -4,7 +4,6 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'glass_navigation.dart';
 import 'destination_icon.dart';
 import 'localized_text.dart';
-import 'materials.dart';
 import 'room_motion.dart';
 
 /// Scroll distance, rather than direction changes, controls the compact dock.
@@ -82,10 +81,9 @@ class BrowseNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([chrome, chrome.scrolling]),
+    listenable: chrome,
     builder: (context, _) {
       final compact = chrome.value;
-      final scrolling = chrome.scrolling.value;
       return TweenAnimationBuilder<double>(
         tween: Tween(end: compact ? 1 : 0),
         duration: motion
@@ -118,7 +116,8 @@ class BrowseNavigation extends StatelessWidget {
                 );
                 final height = FrostedNavigation.heightOf(context);
                 final current = destinations[selectedIndex];
-                final dark = Theme.of(context).brightness == Brightness.dark;
+                final scheme = Theme.of(context).colorScheme;
+                final dark = scheme.brightness == Brightness.dark;
                 final x = (box.maxWidth - width) / 2 * (1 - t);
                 final iconX =
                     7 +
@@ -132,22 +131,33 @@ class BrowseNavigation extends StatelessWidget {
                       key: const ValueKey('browse-dock'),
                       width: width + (52 - width) * t,
                       height: height,
-                      child: GlassPerformanceScope(
-                        high: GlassPerformanceScope.highOf(context),
-                        refraction:
-                            !scrolling &&
-                            (t == 0 || t == 1) &&
-                            GlassPerformanceScope.refractionOf(context),
-                        blurScale:
-                            GlassPerformanceScope.blurScaleOf(context) *
-                            (scrolling ? .6 : 1),
-                        child: MilkGlass(
-                          radius: height / 2,
-                          role: GlassRole.floating,
-                          high: highQuality,
-                          tintOpacity: dark ? .34 : .25,
-                          shadow: true,
-                          child: ClipRect(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: (dark
+                                  ? const Color(0xff1A1C24)
+                                  : const Color(0xffFFFFFF))
+                              .withValues(alpha: dark ? .94 : .96),
+                          borderRadius: BorderRadius.circular(height / 2),
+                          border: Border.all(
+                            color: scheme.onSurface.withValues(
+                              alpha: dark ? .12 : .075,
+                            ),
+                            width: .7,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: dark ? .36 : .09,
+                              ),
+                              blurRadius: 18,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(height / 2),
+                          child: Material(
+                            type: MaterialType.transparency,
                             child: Stack(
                               children: [
                                 Positioned(
@@ -187,9 +197,7 @@ class BrowseNavigation extends StatelessWidget {
                                                   MediaQuery.disableAnimationsOf(
                                                     context,
                                                   ),
-                                              color: Theme.of(
-                                                context,
-                                              ).colorScheme.primary,
+                                              color: scheme.primary,
                                             ),
                                           ),
                                         ),

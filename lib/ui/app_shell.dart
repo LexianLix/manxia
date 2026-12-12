@@ -1002,17 +1002,25 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             itemBuilder: (context, i) {
               final book = items[i];
               final isNew = library.updates[book.path]?['changed'] == true;
-              return GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  if (isNew) {
-                    open(book);
-                  } else {
-                    continueBook(book);
-                  }
-                },
-                onLongPress: () => open(book),
-                child: SizedBox(
+              return Builder(
+                builder: (itemContext) => GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    final box = itemContext.findRenderObject() as RenderBox?;
+                    if (box != null && box.hasSize) {
+                      openingOrigin = (
+                        book.path,
+                        box.localToGlobal(Offset.zero) & box.size,
+                      );
+                    }
+                    if (isNew) {
+                      open(book);
+                    } else {
+                      continueBook(book);
+                    }
+                  },
+                  onLongPress: () => open(book),
+                  child: SizedBox(
                   width: 64,
                   child: Column(
                     children: [
@@ -1106,6 +1114,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
+                ),
               );
             },
           ),
@@ -1184,6 +1193,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 onQueue: openQueue,
                 onUpdates: showUpdates,
                 onDiscover: () => navigate(1),
+                onBookOrigin: (comic, rect) =>
+                    openingOrigin = (comic.path, rect),
               ),
               const SizedBox(height: 22),
               Row(
@@ -1311,18 +1322,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             onOpen: open,
           )
         else
-          SliverToBoxAdapter(
-            child: ContentHandoff(
-              child: ComicGrid(
-                key: const ValueKey('grid-shelf'),
-                books: visible,
-                library: library,
-                web: widget.web,
-                onOpen: open,
-                onManage: showCoverActions,
-                minItemWidth: 108,
-              ),
-            ),
+          ComicGrid(
+            key: const ValueKey('grid-shelf'),
+            sliver: true,
+            books: visible,
+            library: library,
+            web: widget.web,
+            onOpen: open,
+            onManage: showCoverActions,
+            minItemWidth: 108,
           ),
       ],
     );
@@ -1638,18 +1646,15 @@ class ComicGrid extends StatelessWidget {
                       : 0.0;
                   final hasUpdate =
                       library?.updates[comic.path]?['changed'] == true;
-                  return Container(
+                  return DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(11),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: dark ? .30 : .10,
-                          ),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
+                      border: Border.all(
+                        color: scheme.onSurface.withValues(
+                          alpha: dark ? .10 : .07,
                         ),
-                      ],
+                        width: .6,
+                      ),
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(11),

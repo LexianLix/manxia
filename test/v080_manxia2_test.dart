@@ -238,19 +238,24 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Crisp Light Bookroom + Stories Fresh Releases Strip + Compact White Resume Card + 3-Col Shelf
+      // 1. Crisp Light Bookroom + Stories Fresh Releases Strip + Compact White Resume Card + 3-Col SliverGrid
       expect(find.byKey(const ValueKey('fresh-releases-strip')), findsOneWidget);
       expect(find.text('追更速递'), findsOneWidget);
       expect(find.text('正在阅读'), findsOneWidget);
       expect(find.text('我的藏书'), findsOneWidget);
-      await _snap(tester, boundaryKey, 'v080_bookroom_light');
+      await _snap(tester, boundaryKey, 'v081_bookroom_light');
 
-      // 2. Me Hub with AI Super-Resolution & Real-Time Translation cards
+      // 2. Redesigned Crisp Light Discovery Page
+      await tester.tap(find.byTooltip('发现'));
+      await tester.pumpAndSettle();
+      await _snap(tester, boundaryKey, 'v081_discovery_light');
+
+      // 3. Me Hub with AI Super-Resolution & Real-Time Translation cards
       await tester.tap(find.byTooltip('我的'));
       await tester.pumpAndSettle();
       expect(find.text('AI 超分超清画质'), findsOneWidget);
       expect(find.text('外国漫画一键实时翻译'), findsOneWidget);
-      await _snap(tester, boundaryKey, 'v080_me_ai_hub');
+      await _snap(tester, boundaryKey, 'v081_me_ai_hub');
 
       // 3. Crisp Detail Page with Horizontal Header & Hardcover Horizontal Chapter List
       await tester.pumpWidget(
@@ -281,7 +286,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('上次看到'), findsOneWidget);
-      await _snap(tester, boundaryKey, 'v080_detail_chapters');
+      await _snap(tester, boundaryKey, 'v081_detail_chapters');
 
       // 4. Manga Translation Bubble Overlay verification
       var mode = 'bubble';

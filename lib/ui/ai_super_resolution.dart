@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 /// Real-time 120Hz GPU AI Super-Resolution & Manga Clarity Enhancement modes.
 enum SuperResMode {
   off('off', '原画', '保持漫画原始像素'),
-  anime4k('anime4k', 'AI 动漫超清', 'Anime4K 边缘重建 + 去模糊降噪'),
-  ink('ink', '日漫墨线精修', '收细糊边墨线 + 提纯泛灰纸底'),
-  vivid('vivid', '彩漫鲜活超清', '条漫/美漫边缘超分 + 色彩通透增强');
+  anime4k('anime4k', 'AI 动漫超清', '像素级自适应边缘锐化，文字与线条更清晰'),
+  ink('ink', '日漫墨线精修', '锐化墨线并提纯泛灰纸底，适合黑白日漫'),
+  vivid('vivid', '彩漫鲜活超清', '边缘超清锐化 + 色彩通透增强，适合条漫彩漫');
 
   const SuperResMode(this.id, this.label, this.description);
   final String id;
@@ -51,68 +51,114 @@ class SuperResolutionEngine {
       return null;
     }
   }
+}
 
-  /// Paints [image] into [dest] from [source] with real-time GPU super-res
-  /// when [mode] is active and the FragmentProgram is ready; falls back cleanly
-  /// to high-quality bilinear + subtle contrast filter on unsupported hosts.
-  static void paintImage(
-    Canvas canvas, {
-    required ui.Image image,
-    required Rect source,
-    required Rect dest,
-    required SuperResMode mode,
-    double strength = 0.85,
-    ui.FragmentShader? shader,
-  }) {
-    if (mode != SuperResMode.off && shader != null) {
-      shader
-        ..setFloat(0, dest.left)
-        ..setFloat(1, dest.top)
-        ..setFloat(2, dest.width)
-        ..setFloat(3, dest.height)
-        ..setFloat(4, source.left)
-        ..setFloat(5, source.top)
-        ..setFloat(6, source.width)
-        ..setFloat(7, source.height)
-        ..setFloat(8, image.width.toDouble())
-        ..setFloat(9, image.height.toDouble())
-        ..setFloat(10, mode.shaderIndex)
-        ..setFloat(11, strength.clamp(0.0, 1.0))
-        ..setImageSampler(0, image);
-      canvas.drawRect(dest, Paint()..shader = shader);
+/// Wraps a rendered comic page with a pixel-exact 1:1 GPU ImageFilter shader
+/// (guaranteed aligned across all DPRs, scroll offsets, and zoom transforms).
+class SuperResImageFilter extends StatefulWidget {
+  const SuperResImageFilter({
+    super.key,
+    required this.mode,
+    this.strength = 0.80,
+    required this.child,
+  });
+
+  final SuperResMode mode;
+  final double strength;
+  final Widget child;
+
+  @override
+  State<SuperResImageFilter> createState() => _SuperResImageFilterState();
+}
+
+class _SuperResImageFilterState extends State<SuperResImageFilter> {
+  ui.FragmentShader? _shader;
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureShader();
+  }
+
+  @override
+  void didUpdateWidget(SuperResImageFilter old) {
+    super.didUpdateWidget(old);
+    if (widget.mode != SuperResMode.off && _shader == null) {
+      _ensureShader();
+    }
+  }
+
+  void _ensureShader() {
+    if (widget.mode == SuperResMode.off ||
+        !ui.ImageFilter.isShaderFilterSupported ||
+        _shader != null) {
       return;
     }
-
-    final paint = Paint()
-      ..filterQuality = mode == SuperResMode.off
-          ? FilterQuality.medium
-          : FilterQuality.high;
-    if (mode == SuperResMode.ink) {
-      paint.colorFilter = const ColorFilter.matrix(<double>[
-        1.14, 0, 0, 0, -14,
-        0, 1.14, 0, 0, -14,
-        0, 0, 1.14, 0, -14,
-        0, 0, 0, 1, 0,
-      ]);
-    } else if (mode == SuperResMode.vivid) {
-      paint.colorFilter = const ColorFilter.matrix(<double>[
-        1.10, -0.04, -0.04, 0, 2,
-        -0.04, 1.10, -0.04, 0, 2,
-        -0.04, -0.04, 1.10, 0, 2,
-        0, 0, 0, 1, 0,
-      ]);
+    final ready = SuperResolutionEngine.program;
+    if (ready != null) {
+      _shader = ready.fragmentShader();
+      return;
     }
-    canvas.drawImageRect(image, source, dest, paint);
+    SuperResolutionEngine.ensureLoaded().then((program) {
+      if (mounted && program != null && _shader == null) {
+        setState(() => _shader = program.fragmentShader());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _shader?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.mode == SuperResMode.off) return widget.child;
+    final shader = _shader;
+    if (shader != null && ui.ImageFilter.isShaderFilterSupported) {
+      // Slots 0 & 1 are uSize (auto-populated by Flutter ImageFilter.shader).
+      shader
+        ..setFloat(2, widget.mode.shaderIndex)
+        ..setFloat(3, widget.strength.clamp(0.0, 1.0));
+      return ImageFiltered(
+        imageFilter: ui.ImageFilter.shader(shader),
+        child: widget.child,
+      );
+    }
+    // Clean fallback for platforms/tests without runtime shader filter support.
+    if (widget.mode == SuperResMode.ink) {
+      return ColorFiltered(
+        colorFilter: const ColorFilter.matrix(<double>[
+          1.12, 0, 0, 0, -12,
+          0, 1.12, 0, 0, -12,
+          0, 0, 1.12, 0, -12,
+          0, 0, 0, 1, 0,
+        ]),
+        child: widget.child,
+      );
+    }
+    if (widget.mode == SuperResMode.vivid) {
+      return ColorFiltered(
+        colorFilter: const ColorFilter.matrix(<double>[
+          1.08, -0.03, -0.03, 0, 2,
+          -0.03, 1.08, -0.03, 0, 2,
+          -0.03, -0.03, 1.08, 0, 2,
+          0, 0, 0, 1, 0,
+        ]),
+        child: widget.child,
+      );
+    }
+    return widget.child;
   }
 }
 
-/// Scopes the active reader super-resolution mode & strength to all PagePictures
-/// without forcing invasive prop-drilling through every surface widget.
+/// Scopes the active reader super-resolution mode & strength to all PagePictures.
 class SuperResScope extends InheritedWidget {
   const SuperResScope({
     super.key,
     required this.mode,
-    this.strength = 0.85,
+    this.strength = 0.80,
     required super.child,
   });
 
@@ -123,7 +169,7 @@ class SuperResScope extends InheritedWidget {
     final scope = context.dependOnInheritedWidgetOfExactType<SuperResScope>();
     return (
       mode: scope?.mode ?? SuperResMode.off,
-      strength: scope?.strength ?? 0.85,
+      strength: scope?.strength ?? 0.80,
     );
   }
 

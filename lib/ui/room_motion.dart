@@ -100,16 +100,33 @@ class RoomPageTransitions extends PageTransitionsBuilder {
           );
         }
         // Pure GPU transform slide — zero full-screen Opacity saveLayer!
+        // Paint an opaque surface behind the entering route while sliding so
+        // transparent Scaffolds never ghost over the previous route.
         final t = RoomMotion.ease.transform(animation.value);
         final depth = RoomMotion.ease.transform(secondaryAnimation.value);
+        final sliding = animation.value < 1 && animation.value > 0;
         return FractionalTranslation(
           translation: Offset((1 - t) - .18 * depth, 0),
           child: DecoratedBox(
             position: DecorationPosition.foreground,
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: .14 * depth),
+              color: Colors.black.withValues(alpha: .12 * depth),
             ),
-            child: child!,
+            child: sliding
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: .14),
+                          blurRadius: 18,
+                          offset: const Offset(-4, 0),
+                        ),
+                      ],
+                    ),
+                    child: child!,
+                  )
+                : child!,
           ),
         );
       },
