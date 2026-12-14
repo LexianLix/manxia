@@ -64,45 +64,58 @@ class FileActions {
         throw const FormatException('单个压缩包或 PDF 请控制在 256 MB 内。');
       }
       final bytes = await file.readAsBytes();
-      if (file.extension?.toLowerCase() == 'pdf') {
-        final doc = await PdfDocument.openData(bytes);
-        final pages = <({String name, Uint8List bytes})>[];
-        try {
-          if (doc.pagesCount > 1000) {
-            throw const FormatException('PDF 超过 1000 页，请分卷导入。');
-          }
-          for (var i = 1; i <= doc.pagesCount; i++) {
-            final page = await doc.getPage(i);
-            try {
-              final image = await page.render(
-                width: 1600,
-                height: 1600 * page.height / page.width,
-                format: PdfPageImageFormat.jpeg,
-                quality: 92,
-                backgroundColor: '#FFFFFF',
-              );
-              if (image != null) {
-                pages.add((
-                  name: '${i.toString().padLeft(4, '0')}.jpg',
-                  bytes: image.bytes,
-                ));
-              }
-            } finally {
-              await page.close();
-            }
-          }
-          result = await offline.importImages(
-            file.name.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), ''),
-            pages,
-          );
-        } finally {
-          await doc.close();
-        }
-      } else {
-        result = await offline.importZip(file.name, bytes);
-      }
+      result = await importBytes(offline, file.name, bytes);
     }
     return result;
+  }
+
+  /// Imports raw CBZ, ZIP, or PDF bytes directly into Manxia's local bookroom
+  /// (used by File Picker, Wi-Fi Drop LAN server, and OPDS/Komga downloads).
+  static Future<Comic> importBytes(
+    OfflineLibrary offline,
+    String fileName,
+    Uint8List bytes,
+  ) async {
+    if (bytes.length > 256 * 1024 * 1024) {
+      throw const FormatException('单个压缩包或 PDF 请控制在 256 MB 内。');
+    }
+    final lower = fileName.toLowerCase();
+    if (lower.endsWith('.pdf')) {
+      final doc = await PdfDocument.openData(bytes);
+      final pages = <({String name, Uint8List bytes})>[];
+      try {
+        if (doc.pagesCount > 1000) {
+          throw const FormatException('PDF 超过 1000 页，请分卷导入。');
+        }
+        for (var i = 1; i <= doc.pagesCount; i++) {
+          final page = await doc.getPage(i);
+          try {
+            final image = await page.render(
+              width: 1600,
+              height: 1600 * page.height / page.width,
+              format: PdfPageImageFormat.jpeg,
+              quality: 92,
+              backgroundColor: '#FFFFFF',
+            );
+            if (image != null) {
+              pages.add((
+                name: '${i.toString().padLeft(4, '0')}.jpg',
+                bytes: image.bytes,
+              ));
+            }
+          } finally {
+            await page.close();
+          }
+        }
+        return await offline.importImages(
+          fileName.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), ''),
+          pages,
+        );
+      } finally {
+        await doc.close();
+      }
+    }
+    return offline.importZip(fileName, bytes);
   }
 
   static Future<Uri?> exportBackup(Library library) => FilePicker.saveFile(

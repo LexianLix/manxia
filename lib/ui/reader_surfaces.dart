@@ -10,6 +10,9 @@ import 'comic_image.dart';
 import 'room_motion.dart';
 import 'reader_zoom.dart';
 import 'ai_super_resolution.dart';
+import 'manga_translate_overlay.dart';
+import 'panel_detector.dart';
+import '../data/manga_translator.dart';
 
 class ReaderControl extends ChangeNotifier {
   final Set<String> decodedUrls = {};
@@ -25,6 +28,18 @@ class ReaderControl extends ChangeNotifier {
   int transformPage = 0;
   VoidCallback? onTransform;
   ValueChanged<Offset>? onZoom;
+  bool Function(int direction)? onStepPanel;
+  VoidCallback? onResetPanel;
+  final ValueNotifier<({int current, int total})?> panelStatus = ValueNotifier(
+    null,
+  );
+  Future<Uint8List?> Function()? captureActivePagePng;
+
+  @override
+  void dispose() {
+    panelStatus.dispose();
+    super.dispose();
+  }
   void go(int value, {double position = 0}) {
     page = value;
     target = value;
@@ -65,10 +80,11 @@ class PagedSurface extends StatefulWidget {
     this.paper = false,
     this.crop = 0,
     this.autoCrop = false,
+    this.guidedView = false,
     this.decodeWidth = 1800,
   });
   final List<String> urls;
-  final bool web, rtl, vertical, doublePage, paper, autoCrop;
+  final bool web, rtl, vertical, doublePage, paper, autoCrop, guidedView;
   final int startPage, decodeWidth;
   final double crop;
   final ReaderControl control;
@@ -181,16 +197,126 @@ class _PagedSurfaceState extends State<PagedSurface>
   }
 
   final prepared = <int, String>{};
+  final _widePages = <int>{};
+  final _pagePanels = <int, List<Rect>>{};
+  final _pageImages = <int, ui.Image>{};
+  int _panelIndex = -1;
   String? announced;
   String identity(int index) =>
       '${widget.urls[index]}|${widget.decodeWidth}|${widget.autoCrop}';
+
+  /// Smart spread slots: regular single pages pair up in doublePage mode,
+  /// while wide double-page spreads (width > height * 1.12) always get their
+  /// own full-width solo slot so spreads are NEVER sliced in half!
+  List<List<int>> get _spreadSlots {
+    if (!widget.doublePage || widget.urls.isEmpty) {
+      return [for (var i = 0; i < widget.urls.length; i++) [i]];
+    }
+    final slots = <List<int>>[
+      [0],
+    ];
+    var i = 1;
+    while (i < widget.urls.length) {
+      if (_widePages.contains(i)) {
+        slots.add([i]);
+        i++;
+      } else if (i + 1 < widget.urls.length && !_widePages.contains(i + 1)) {
+        slots.add([i, i + 1]);
+        i += 2;
+      } else {
+        slots.add([i]);
+        i++;
+      }
+    }
+    return slots;
+  }
+
   Set<int> get initialPages {
-    final first = page(view(widget.startPage));
-    return {
-      first,
-      if (widget.doublePage && first > 0 && first + 1 < widget.urls.length)
-        first + 1,
-    };
+    final slots = _spreadSlots;
+    final slotIdx = view(widget.startPage)
+        .clamp(0, math.max(0, slots.length - 1))
+        .toInt();
+    if (slots.isEmpty) return {0};
+    return slots[slotIdx].toSet();
+  }
+
+  void _onImageInfo(int index, ui.Image img) {
+    _pageImages[index] = img;
+    final isWide = img.width > img.height * 1.12;
+    if (isWide && !_widePages.contains(index)) {
+      if (mounted) setState(() => _widePages.add(index));
+    }
+    if (widget.guidedView && !_pagePanels.containsKey(index)) {
+      ComicPanelDetector.detectFromImage(img, rtl: widget.rtl).then((panels) {
+        if (mounted) {
+          _pagePanels[index] = panels;
+        }
+      });
+    }
+  }
+
+  bool _stepPanel(int direction) {
+    if (!widget.guidedView || !controller.hasClients) return false;
+    final activeIdx = page((controller.page ?? 0).round()).clamp(
+      0,
+      math.max(0, widget.urls.length - 1),
+    );
+    final panels =
+        _pagePanels[activeIdx] ??
+        ComicPanelDetector.fallbackPanels(rtl: widget.rtl);
+    if (panels.isEmpty) return false;
+    final next = _panelIndex < 0
+        ? (direction > 0 ? 0 : panels.length - 1)
+        : _panelIndex + direction;
+    if (next < 0 || next >= panels.length) {
+      _panelIndex = -1;
+      widget.control.panelStatus.value = null;
+      zoom.animate(Matrix4.identity(), MediaQuery.disableAnimationsOf(context));
+      return false;
+    }
+    _panelIndex = next;
+    widget.control.panelStatus.value = (
+      current: next + 1,
+      total: panels.length,
+    );
+    final box = context.findRenderObject() as RenderBox?;
+    final vpSize = box?.size ?? MediaQuery.sizeOf(context);
+    final img = _pageImages[activeIdx];
+    final imgRect = img != null
+        ? Alignment.center.inscribe(
+            applyBoxFit(
+              BoxFit.contain,
+              Size(img.width.toDouble(), img.height.toDouble()),
+              vpSize,
+            ).destination,
+            Offset.zero & vpSize,
+          )
+        : Offset.zero & vpSize;
+    final matrix = ComicPanelDetector.viewportMatrixForPanel(
+      normalizedPanel: panels[next],
+      imageRect: imgRect,
+      viewportSize: vpSize,
+    );
+    zoom.animate(matrix, MediaQuery.disableAnimationsOf(context));
+    return true;
+  }
+
+  void _resetPanel() {
+    _panelIndex = -1;
+    widget.control.panelStatus.value = null;
+    if (zoomed) {
+      zoom.animate(Matrix4.identity(), MediaQuery.disableAnimationsOf(context));
+    }
+  }
+
+  Future<Uint8List?> _captureActivePng() async {
+    final activeIdx = controller.hasClients
+        ? page((controller.page ?? 0).round())
+        : widget.startPage;
+    final img = _pageImages[activeIdx];
+    if (img == null) return null;
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    return data?.buffer.asUint8List();
   }
 
   void ready(int index) {
@@ -212,16 +338,19 @@ class _PagedSurfaceState extends State<PagedSurface>
   late PageController controller = PageController(
     initialPage: view(widget.startPage),
   );
-  int view(int p) => !widget.doublePage
-      ? p
-      : p == 0
-      ? 0
-      : 1 + (p - 1) ~/ 2;
-  int page(int v) => !widget.doublePage
-      ? v
-      : v == 0
-      ? 0
-      : 1 + (v - 1) * 2;
+  int view(int p) {
+    final slots = _spreadSlots;
+    for (var i = 0; i < slots.length; i++) {
+      if (slots[i].contains(p)) return i;
+    }
+    return 0;
+  }
+
+  int page(int v) {
+    final slots = _spreadSlots;
+    if (slots.isEmpty) return 0;
+    return slots[v.clamp(0, slots.length - 1)].first;
+  }
   @override
   void initState() {
     super.initState();
@@ -235,6 +364,9 @@ class _PagedSurfaceState extends State<PagedSurface>
         );
       }
     };
+    widget.control.onStepPanel = _stepPanel;
+    widget.control.onResetPanel = _resetPanel;
+    widget.control.captureActivePagePng = _captureActivePng;
     zoomed = viewport.value.getMaxScaleOnAxis() > 1.001;
     widget.control.addListener(jump);
   }
@@ -300,6 +432,9 @@ class _PagedSurfaceState extends State<PagedSurface>
     hold?.cancel();
     widget.control.removeListener(jump);
     widget.control.onZoom = null;
+    widget.control.onStepPanel = null;
+    widget.control.onResetPanel = null;
+    widget.control.captureActivePagePng = null;
     zoom.dispose();
     viewport.dispose();
     controller.dispose();
@@ -320,6 +455,7 @@ class _PagedSurfaceState extends State<PagedSurface>
     decodeWidth: widget.decodeWidth,
     curl: curl,
     alignment: alignment,
+    onImageDecoded: (img) => _onImageInfo(index, img),
     onReady: (_) {
       widget.control.decoded(url);
       ready(index);
@@ -383,19 +519,17 @@ class _PagedSurfaceState extends State<PagedSurface>
                 scrollDirection: widget.vertical
                     ? Axis.vertical
                     : Axis.horizontal,
-                itemCount: widget.doublePage
-                    ? 1 + ((widget.urls.length - 1) / 2).ceil()
-                    : widget.urls.length,
-                onPageChanged: (v) => widget.onPosition(page(v), 0),
+                itemCount: _spreadSlots.length,
+                onPageChanged: (v) {
+                  _panelIndex = -1;
+                  widget.control.panelStatus.value = null;
+                  widget.onPosition(page(v), 0);
+                },
                 itemBuilder: (context, i) {
-                  final p = page(i);
-                  final images = [
-                    p,
-                    if (widget.doublePage &&
-                        p > 0 &&
-                        p + 1 < widget.urls.length)
-                      p + 1,
-                  ];
+                  final slots = _spreadSlots;
+                  final images = List<int>.from(
+                    slots[i.clamp(0, math.max(0, slots.length - 1))],
+                  );
                   if (widget.rtl) images.sort((a, b) => b.compareTo(a));
                   final content = Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -709,6 +843,7 @@ class PagePicture extends StatefulWidget {
     this.autoCrop = false,
     this.decodeWidth = 1800,
     this.onReady,
+    this.onImageDecoded,
     this.onLoadError,
     this.onImageError,
     this.onRetry,
@@ -723,6 +858,7 @@ class PagePicture extends StatefulWidget {
   final double crop;
   final int decodeWidth;
   final ValueChanged<double>? onReady;
+  final ValueChanged<ui.Image>? onImageDecoded;
   final VoidCallback? onLoadError;
   final ValueChanged<Object>? onImageError;
   final VoidCallback? onRetry;
@@ -745,6 +881,18 @@ class _PagePictureState extends State<PagePicture> {
   int request = 0;
   int decodedRequest = -1;
   bool announced = false;
+  List<Color> _bubbleColors = const [];
+  MangaTranslationResult? _sampledFor;
+
+  void _ensureBubbleColors(ui.Image bitmap, MangaTranslationResult result) {
+    if (identical(_sampledFor, result)) return;
+    _sampledFor = result;
+    sampleBubbleColors(bitmap, result.bubbles).then((colors) {
+      if (mounted && identical(_sampledFor, result)) {
+        setState(() => _bubbleColors = colors);
+      }
+    });
+  }
   bool zoomAt(Offset global) {
     final box = context.findRenderObject() as RenderBox?;
     if (box == null ||
@@ -822,7 +970,10 @@ class _PagePictureState extends State<PagePicture> {
             image = info.image;
             trim = crop;
             error = null;
+            _sampledFor = null;
+            _bubbleColors = const [];
           });
+          widget.onImageDecoded?.call(info.image);
           previous?.dispose();
         },
         onError: (Object e, StackTrace? _) {
@@ -950,23 +1101,52 @@ class _PagePictureState extends State<PagePicture> {
           });
         }
         final sr = SuperResScope.of(c);
+        final translationScope = PageTranslationScope.maybeOf(c);
+        final pageTranslation =
+            translationScope != null &&
+                translationScope.visible &&
+                translationScope.displayMode == 'bubble'
+            ? translationScope.results[widget.url]
+            : null;
+        if (pageTranslation != null) {
+          _ensureBubbleColors(bitmap, pageTranslation);
+        }
+        final boxSize = Size(width, height);
+        final fitted = applyBoxFit(BoxFit.contain, source.size, boxSize);
+        final imageRect = widget.alignment.inscribe(
+          fitted.destination,
+          Offset.zero & boxSize,
+        );
         return GestureDetector(
           onLongPress: openZoom,
           child: SizedBox(
             width: width,
             height: height,
-            child: SuperResImageFilter(
-              mode: sr.mode,
-              strength: sr.strength,
-              child: CustomPaint(
-                painter: _PicturePainter(
-                  bitmap,
-                  source,
-                  widget.curl,
-                  widget.alignment,
-                  highQuality: sr.mode != SuperResMode.off,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                SuperResImageFilter(
+                  mode: sr.mode,
+                  strength: sr.strength,
+                  child: CustomPaint(
+                    painter: _PicturePainter(
+                      bitmap,
+                      source,
+                      widget.curl,
+                      widget.alignment,
+                      highQuality: sr.mode != SuperResMode.off,
+                    ),
+                  ),
                 ),
-              ),
+                if (pageTranslation != null &&
+                    pageTranslation.bubbles.isNotEmpty)
+                  PageBubbleLayer(
+                    imageRect: imageRect,
+                    result: pageTranslation,
+                    bubbleColors: _bubbleColors,
+                    onInspect: translationScope?.onInspect,
+                  ),
+              ],
             ),
           ),
         );

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dm5_source.dart';
 import 'offline_library.dart';
 import 'script_source_policy.dart';
@@ -24,8 +25,15 @@ class TranslatedBubble {
   final String original;
   final String translated;
 
-  double get width => (xmax - xmin).clamp(0.06, 0.95);
-  double get height => (ymax - ymin).clamp(0.04, 0.95);
+  double get width => (xmax - xmin).clamp(0.05, 0.96);
+  double get height => (ymax - ymin).clamp(0.035, 0.96);
+
+  /// Tall & narrow manga speech balloons with CJK text render naturally vertically.
+  bool get preferVertical {
+    if (height < width * 1.45) return false;
+    return RegExp(r'[\u4E00-\u9FFF\u3040-\u30FF]').hasMatch(translated) &&
+        !RegExp(r'[A-Za-z]{4,}').hasMatch(translated);
+  }
 
   Map<String, dynamic> toJson() => {
     'box': [ymin, xmin, ymax, xmax],
@@ -74,6 +82,31 @@ class MangaTranslationResult {
   final String url;
   final List<TranslatedBubble> bubbles;
   final String targetLang;
+
+  Map<String, dynamic> toJson() => {
+    'url': url,
+    'targetLang': targetLang,
+    'bubbles': [for (final b in bubbles) b.toJson()],
+  };
+
+  static MangaTranslationResult? fromJson(Map<String, dynamic> map) {
+    final url = map['url'];
+    final targetLang = map['targetLang'];
+    final list = map['bubbles'];
+    if (url is! String || targetLang is! String || list is! List) return null;
+    final bubbles = <TranslatedBubble>[];
+    for (final entry in list) {
+      if (entry is Map) {
+        final b = TranslatedBubble.fromRaw(Map<String, dynamic>.from(entry));
+        if (b != null) bubbles.add(b);
+      }
+    }
+    return MangaTranslationResult(
+      url: url,
+      bubbles: bubbles,
+      targetLang: targetLang,
+    );
+  }
 }
 
 class MangaTranslatorConfig {
@@ -165,19 +198,96 @@ class MangaTranslatorException implements Exception {
   String toString() => message;
 }
 
-/// Real-time AI comic page translator with session LRU cache.
+/// Real-time AI comic page translator with persistent disk LRU cache and
+/// deduplicated background next-page pre-translation.
 class MangaTranslatorService {
   MangaTranslatorService._();
   static final MangaTranslatorService instance = MangaTranslatorService._();
 
+  static const _diskKey = 'manxia.translation.cache.v1';
+  static const _maxDiskEntries = 60;
+
   final Map<String, MangaTranslationResult> _cache = {};
+  final Map<String, Future<MangaTranslationResult>> _inFlight = {};
+  SharedPreferences? _prefs;
+  bool _hydrated = false;
 
   String _cacheKey(String url, String targetLang) => '$targetLang|$url';
+
+  void attachPrefs(SharedPreferences prefs) {
+    _prefs = prefs;
+    if (_hydrated) return;
+    _hydrated = true;
+    final raw = prefs.getString(_diskKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        for (final item in decoded) {
+          if (item is Map) {
+            final res = MangaTranslationResult.fromJson(
+              Map<String, dynamic>.from(item),
+            );
+            if (res != null) {
+              _cache[_cacheKey(res.url, res.targetLang)] = res;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Corrupt cache entries are safely ignored.
+    }
+  }
+
+  Future<void> _persistCache() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    try {
+      final entries = _cache.values.toList();
+      final trimmed = entries.length > _maxDiskEntries
+          ? entries.sublist(entries.length - _maxDiskEntries)
+          : entries;
+      await prefs.setString(
+        _diskKey,
+        jsonEncode([for (final e in trimmed) e.toJson()]),
+      );
+    } catch (_) {}
+  }
 
   MangaTranslationResult? cached(String url, String targetLang) =>
       _cache[_cacheKey(url, targetLang)];
 
-  void clearCache() => _cache.clear();
+  /// Returns all currently cached results for [targetLang] keyed by image URL.
+  Map<String, MangaTranslationResult> resultsForLanguage(String targetLang) {
+    final out = <String, MangaTranslationResult>{};
+    for (final entry in _cache.values) {
+      if (entry.targetLang == targetLang) {
+        out[entry.url] = entry;
+      }
+    }
+    return out;
+  }
+
+  void clearCache() {
+    _cache.clear();
+    _prefs?.remove(_diskKey);
+  }
+
+  /// Silently pre-translates a page in the background if not already cached.
+  Future<MangaTranslationResult?> prefetchPage({
+    required String url,
+    required bool web,
+    required MangaTranslatorConfig config,
+  }) async {
+    if (!config.configured) return null;
+    final key = _cacheKey(url, config.targetLang);
+    if (_cache.containsKey(key)) return _cache[key];
+    try {
+      return await translatePage(url: url, web: web, config: config);
+    } catch (_) {
+      return null;
+    }
+  }
 
   static String _buildPrompt(String targetLang) =>
       '''You are a professional manga/comic translator and typesetter.
@@ -246,6 +356,33 @@ Rules:
     if (!forceRefresh && _cache.containsKey(key)) {
       return _cache[key]!;
     }
+    if (!forceRefresh && _inFlight.containsKey(key)) {
+      return _inFlight[key]!;
+    }
+    final future = _runTranslate(
+      url: url,
+      web: web,
+      config: config,
+      key: key,
+      client: client,
+    );
+    _inFlight[key] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlight[key], future)) {
+        _inFlight.remove(key);
+      }
+    }
+  }
+
+  Future<MangaTranslationResult> _runTranslate({
+    required String url,
+    required bool web,
+    required MangaTranslatorConfig config,
+    required String key,
+    http.Client? client,
+  }) async {
     final bytes = await _loadPageBytes(url, web);
     final mime = _guessMime(bytes);
     final b64 = base64Encode(bytes);
@@ -336,8 +473,9 @@ Rules:
         bubbles: bubbles,
         targetLang: config.targetLang,
       );
-      if (_cache.length > 80) _cache.remove(_cache.keys.first);
+      if (_cache.length >= 120) _cache.remove(_cache.keys.first);
       _cache[key] = result;
+      await _persistCache();
       return result;
     } finally {
       if (client == null) httpClient.close();

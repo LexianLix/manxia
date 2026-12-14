@@ -28,6 +28,7 @@ class ReaderLayout extends StatefulWidget {
     required this.paper,
     required this.crop,
     required this.autoCrop,
+    this.guidedView = false,
     required this.decodeWidth,
     required this.speed,
     this.source,
@@ -41,7 +42,7 @@ class ReaderLayout extends StatefulWidget {
     this.onRestart,
   });
   final List<String> urls;
-  final bool web, rtl, paired, paper, autoCrop;
+  final bool web, rtl, paired, paper, autoCrop, guidedView;
   final String mode;
   final int startPage, decodeWidth;
   final double position, speed, crop;
@@ -97,6 +98,11 @@ class _ReaderLayoutState extends State<ReaderLayout>
     super.initState();
     widget.control.addListener(jump);
     widget.control.onZoom = (point) => current?.control.onZoom?.call(point);
+    widget.control.onStepPanel = (dir) =>
+        current?.control.onStepPanel?.call(dir) ?? false;
+    widget.control.onResetPanel = () => current?.control.onResetPanel?.call();
+    widget.control.captureActivePagePng = () =>
+        current?.control.captureActivePagePng?.call() ?? Future.value(null);
     prepare();
   }
 
@@ -138,6 +144,11 @@ class _ReaderLayoutState extends State<ReaderLayout>
       widget.control.transform = Matrix4.copy(next.control.transform);
       widget.control.transformPage = next.control.transformPage;
     };
+    next.control.panelStatus.addListener(() {
+      if (mounted && identical(current, next)) {
+        widget.control.panelStatus.value = next.control.panelStatus.value;
+      }
+    });
     final previous = current;
     if (previous != null && previous.control.transformPage == page) {
       next.control.transform = Matrix4.copy(previous.control.transform);
@@ -297,6 +308,7 @@ class _ReaderLayoutState extends State<ReaderLayout>
             paper: widget.paper,
             crop: widget.crop,
             autoCrop: widget.autoCrop,
+            guidedView: widget.guidedView,
             decodeWidth: widget.decodeWidth,
           );
   }

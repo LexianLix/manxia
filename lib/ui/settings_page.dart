@@ -2,12 +2,14 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../data/dm5_source.dart';
+import '../data/highlight_clips.dart';
 import '../data/library.dart';
 import '../data/manga_translator.dart';
 import 'advanced_settings.dart';
 import 'ai_super_resolution.dart';
 import 'appearance_settings.dart';
 import 'browse_chrome.dart';
+import 'highlight_gallery_page.dart';
 import 'history_page.dart';
 import 'localized_text.dart';
 import 'manga_translate_overlay.dart';
@@ -15,6 +17,7 @@ import 'manxia_motion_kit.dart';
 import 'offline_page.dart';
 import 'room_design.dart';
 import 'visible_listenable_builder.dart';
+import 'wifi_drop_page.dart';
 
 /// Minimalist personal hub ("我的"): history & bookmarks, quick dark mode,
 /// sources/offline, reading preferences, and updates — zero engineering clutter.
@@ -68,6 +71,22 @@ class SettingsPage extends StatelessWidget {
         appBar: const RoomGlassBar(title: '离线与本地导入'),
         body: OfflinePage(library: library, source: source, web: web),
       ),
+    ),
+  );
+
+  void _openHighlights(BuildContext context) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => HighlightGalleryPage(
+        library: library,
+        source: source,
+        web: web,
+      ),
+    ),
+  );
+
+  void _openWifiDrop(BuildContext context) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => WifiDropAndOpdsPage(library: library),
     ),
   );
 
@@ -281,6 +300,24 @@ class SettingsPage extends StatelessWidget {
                 const SizedBox(height: 16),
                 RoomGroupedSection(
                   children: [
+                    _entry(
+                      context,
+                      title: '高光定格画廊',
+                      subtitle: HighlightClipStore.all(library).isEmpty
+                          ? '收藏神级分镜，生成实体画册分享卡'
+                          : '已定格 ${HighlightClipStore.all(library).length} 张高光分镜',
+                      icon: Icons.photo_filter_rounded,
+                      color: const Color(0xffD97706),
+                      onTap: () => _openHighlights(context),
+                    ),
+                    _entry(
+                      context,
+                      title: '无线传书与私有漫库',
+                      subtitle: 'Wi-Fi 局域网传书 · Komga / OPDS 直连',
+                      icon: Icons.wifi_tethering_rounded,
+                      color: const Color(0xff10B981),
+                      onTap: () => _openWifiDrop(context),
+                    ),
                     _entry(
                       context,
                       title: '阅读足迹与书签',

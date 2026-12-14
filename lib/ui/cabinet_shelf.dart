@@ -700,20 +700,41 @@ class _Spine extends StatelessWidget {
   final _StandingBook volume;
   final bool web, updated;
 
+  /// Rich archival hardcover cloth-binding palettes keyed deterministically
+  /// per comic so the 3D spine shelf looks like a curated Japanese bookstore.
+  static (Color base, Color band, Color ink) _clothPalette(Comic book) {
+    const swatches = [
+      (Color(0xff233A4D), Color(0xffD9B06C), Color(0xffFAF6EE)), // Indigo & Gold
+      (Color(0xff6B2E29), Color(0xffE7C389), Color(0xffFDF7F0)), // Crimson Cloth
+      (Color(0xff2B473D), Color(0xffC8D6B9), Color(0xffF5F8F2)), // Forest Linen
+      (Color(0xff3C3449), Color(0xffDFC29B), Color(0xffFAF6F0)), // Plum Hardcover
+      (Color(0xff8C5835), Color(0xffF0D5A8), Color(0xffFFFBF5)), // Terracotta
+      (Color(0xffEDE6D8), Color(0xffB94A3E), Color(0xff231F1B)), // Ivory Tankobon
+      (Color(0xff1F262E), Color(0xffE0785B), Color(0xffF6F4EF)), // Charcoal Ink
+      (Color(0xff3B5566), Color(0xffE8CFA0), Color(0xffF8F5EE)), // Slate Blue
+    ];
+    final hash = book.path.codeUnits.fold<int>(
+      book.title.length * 31,
+      (h, c) => (h * 37 + c) & 0x7fffffff,
+    );
+    return swatches[hash % swatches.length];
+  }
+
   @override
   Widget build(BuildContext context) {
     final book = volume.comic;
     final title = book.title;
     final eastAsian = RegExp(r'[　-鿿]').hasMatch(title);
-    final binding = BorderRadius.circular(volume.featured ? 3 : 5);
+    final binding = BorderRadius.circular(volume.featured ? 4 : 5);
+    final (cloth, foil, ink) = _clothPalette(book);
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: binding,
         boxShadow: const [
           BoxShadow(
-            color: Color(0x3f141a1d),
-            blurRadius: 2,
-            offset: Offset(1.5, 1.5),
+            color: Color(0x42141a1d),
+            blurRadius: 5,
+            offset: Offset(2, 2.5),
           ),
         ],
       ),
@@ -722,72 +743,131 @@ class _Spine extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            ComicImage(
-              book.cover,
-              web: web,
-              fit: BoxFit.cover,
-              cacheWidth:
-                  volume.featured || MediaQuery.devicePixelRatioOf(context) >= 2
-                  ? 192
-                  : 128,
-              animate: false,
-              fallback: const ColoredBox(color: Color(0xff48616a)),
+            ColoredBox(color: cloth),
+            Opacity(
+              opacity: volume.featured ? 1.0 : .34,
+              child: ComicImage(
+                book.cover,
+                web: web,
+                fit: BoxFit.cover,
+                cacheWidth:
+                    volume.featured ||
+                        MediaQuery.devicePixelRatioOf(context) >= 2
+                    ? 192
+                    : 128,
+                animate: false,
+                fallback: ColoredBox(color: cloth),
+              ),
             ),
+            // Realistic cylindrical spine ridge lighting & binding crease
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    Color(0x7410171c),
-                    Color(0x45ffffff),
+                    Color(0x660b0f13),
+                    Color(0x36ffffff),
                     Color(0x0010171c),
-                    Color(0x7010171c),
+                    Color(0x280b0f13),
+                    Color(0x6e080b0e),
                   ],
-                  stops: [0, .12, .34, 1],
+                  stops: [0, .14, .34, .82, 1],
                 ),
               ),
             ),
-            if (!volume.featured)
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Container(
-                  margin: const EdgeInsets.fromLTRB(4, 7, 4, 8),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 3,
-                    vertical: 5,
+            if (!volume.featured) ...[
+              // Top & bottom archival gilded spine bands
+              Positioned(
+                top: 9,
+                left: 0,
+                right: 0,
+                height: 2,
+                child: ColoredBox(color: foil.withValues(alpha: .72)),
+              ),
+              Positioned(
+                bottom: 9,
+                left: 0,
+                right: 0,
+                height: 2,
+                child: ColoredBox(color: foil.withValues(alpha: .72)),
+              ),
+              // Subtle cover thumbnail stamp at top of spine
+              Positioned(
+                top: 15,
+                left: 5,
+                right: 5,
+                height: 22,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2.5),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: foil.withValues(alpha: .48),
+                        width: .6,
+                      ),
+                    ),
+                    child: ComicImage(
+                      book.cover,
+                      web: web,
+                      fit: BoxFit.cover,
+                      cacheWidth: 96,
+                      animate: false,
+                      fallback: ColoredBox(color: foil.withValues(alpha: .22)),
+                    ),
                   ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xd0293740),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: RotatedBox(
-                      quarterTurns: eastAsian ? 0 : 1,
-                      child: Text(
-                        eastAsian ? title.characters.take(8).join('\n') : title,
-                        maxLines: eastAsian ? 8 : 1,
-                        textAlign: TextAlign.center,
-                        textDirection: TextDirection.ltr,
-                        style: const TextStyle(
-                          color: Color(0xfff7f3e9),
-                          fontSize: 11,
-                          fontFamily: 'ArchiveSerif',
-                          fontWeight: FontWeight.w600,
-                          height: 1.06,
+                ),
+              ),
+              Positioned.fill(
+                top: 42,
+                bottom: 14,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: RotatedBox(
+                        quarterTurns: eastAsian ? 0 : 1,
+                        child: Text(
+                          eastAsian
+                              ? title.characters.take(8).join('\n')
+                              : title,
+                          maxLines: eastAsian ? 8 : 1,
+                          textAlign: TextAlign.center,
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 11,
+                            fontFamily: 'ArchiveSerif',
+                            fontWeight: FontWeight.w700,
+                            height: 1.08,
+                            shadows: [
+                              Shadow(
+                                color: Colors.black.withValues(
+                                  alpha: ink.computeLuminance() > .5 ? .45 : 0,
+                                ),
+                                blurRadius: 3,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
+            ],
             if (updated)
-              const PositionedDirectional(
+              PositionedDirectional(
                 top: 0,
                 end: 5,
-                child: SizedBox(
-                  width: 4,
-                  height: 13,
-                  child: ColoredBox(color: Color(0xfff8d48d)),
+                child: Container(
+                  width: 5,
+                  height: 14,
+                  decoration: const BoxDecoration(
+                    color: Color(0xffE5483F),
+                    borderRadius: BorderRadius.vertical(
+                      bottom: Radius.circular(2),
+                    ),
+                  ),
                 ),
               ),
           ],

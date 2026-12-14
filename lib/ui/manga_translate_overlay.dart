@@ -1,8 +1,261 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/manga_translator.dart';
 import 'localized_text.dart';
+
+/// Scopes per-page translation results directly into every PagePicture so
+/// bubbles stay 1:1 locked to exact comic image rects in paged, vertical,
+/// continuous strip, and zoomed views!
+class PageTranslationScope extends InheritedWidget {
+  const PageTranslationScope({
+    super.key,
+    required this.visible,
+    required this.displayMode,
+    required this.results,
+    this.onInspect,
+    required super.child,
+  });
+
+  final bool visible;
+  final String displayMode; // 'bubble' | 'panel'
+  final Map<String, MangaTranslationResult> results;
+  final ValueChanged<TranslatedBubble>? onInspect;
+
+  static PageTranslationScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageTranslationScope>();
+
+  @override
+  bool updateShouldNotify(PageTranslationScope old) =>
+      old.visible != visible ||
+      old.displayMode != displayMode ||
+      old.results != results;
+}
+
+/// Samples the paper/fill color around each speech bubble from the decoded
+/// comic image so translated bubbles blend naturally instead of looking pasted.
+Future<List<Color>> sampleBubbleColors(
+  ui.Image image,
+  List<TranslatedBubble> bubbles,
+) async {
+  if (bubbles.isEmpty) return const [];
+  try {
+    final w = image.width;
+    final h = image.height;
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (bytes == null) {
+      return List<Color>.filled(bubbles.length, const Color(0xffFCFBF7));
+    }
+    final data = bytes.buffer.asUint8List();
+    return [
+      for (final b in bubbles) _sampleOne(data, w, h, b),
+    ];
+  } catch (_) {
+    return List<Color>.filled(bubbles.length, const Color(0xffFCFBF7));
+  }
+}
+
+Color _sampleOne(Uint8List rgba, int w, int h, TranslatedBubble b) {
+  // Sample points near the inner perimeter of the speech bubble (avoids ink in center)
+  final pts = [
+    (b.xmin + b.width * 0.12, b.ymin + b.height * 0.15),
+    (b.xmax - b.width * 0.12, b.ymin + b.height * 0.15),
+    (b.xmin + b.width * 0.12, b.ymax - b.height * 0.15),
+    (b.xmax - b.width * 0.12, b.ymax - b.height * 0.15),
+    (b.xmin + b.width * 0.50, b.ymin + b.height * 0.10),
+    (b.xmin + b.width * 0.50, b.ymax - b.height * 0.10),
+  ];
+  final samples = <({int r, int g, int b, int lum})>[];
+  for (final (nx, ny) in pts) {
+    final x = (nx * (w - 1)).round().clamp(0, w - 1);
+    final y = (ny * (h - 1)).round().clamp(0, h - 1);
+    final idx = (y * w + x) * 4;
+    if (idx + 3 >= rgba.length) continue;
+    final r = rgba[idx], g = rgba[idx + 1], bl = rgba[idx + 2];
+    final lum = (r * 299 + g * 587 + bl * 114) ~/ 1000;
+    samples.add((r: r, g: g, b: bl, lum: lum));
+  }
+  if (samples.isEmpty) return const Color(0xffFCFBF7);
+  // Pick the median-brightest sample (paper background, ignoring dark border lines)
+  samples.sort((a, b) => a.lum.compareTo(b.lum));
+  final bright = samples.where((s) => s.lum >= 165).toList();
+  if (bright.isNotEmpty) {
+    final chosen = bright[bright.length ~/ 2];
+    return Color.fromARGB(246, chosen.r, chosen.g, chosen.b);
+  }
+  // Dark narration box (white text on black panel)
+  final dark = samples[samples.length ~/ 2];
+  if (dark.lum < 65) {
+    return Color.fromARGB(238, dark.r, dark.g, dark.b);
+  }
+  return const Color(0xffFCFBF7);
+}
+
+/// Renders 1:1 image-rect aligned speech bubbles directly over a single
+/// PagePicture (supports Japanese vertical CJK columns + sampled bubble color).
+class PageBubbleLayer extends StatelessWidget {
+  const PageBubbleLayer({
+    super.key,
+    required this.imageRect,
+    required this.result,
+    this.bubbleColors = const [],
+    this.onInspect,
+  });
+
+  final Rect imageRect;
+  final MangaTranslationResult result;
+  final List<Color> bubbleColors;
+  final ValueChanged<TranslatedBubble>? onInspect;
+
+  @override
+  Widget build(BuildContext context) {
+    if (result.bubbles.isEmpty || imageRect.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        for (var i = 0; i < result.bubbles.length; i++)
+          _bubbleBox(
+            result.bubbles[i],
+            i < bubbleColors.length ? bubbleColors[i] : const Color(0xffFCFBF7),
+          ),
+      ],
+    );
+  }
+
+  Widget _bubbleBox(TranslatedBubble bubble, Color fill) {
+    final w = imageRect.width;
+    final h = imageRect.height;
+    final bw = (bubble.width * w).clamp(34.0, w);
+    final bh = (bubble.height * h).clamp(24.0, h);
+    final left = (imageRect.left + bubble.xmin * w)
+        .clamp(imageRect.left, math.max(imageRect.left, imageRect.right - bw))
+        .toDouble();
+    final top = (imageRect.top + bubble.ymin * h)
+        .clamp(imageRect.top, math.max(imageRect.top, imageRect.bottom - bh))
+        .toDouble();
+    final isDarkFill = fill.computeLuminance() < 0.25;
+    final textColor = isDarkFill ? Colors.white : const Color(0xff161618);
+    final vertical = bubble.preferVertical && bh > bw * 1.35;
+
+    return Positioned(
+      left: left,
+      top: top,
+      width: bw,
+      height: bh,
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onInspect?.call(bubble);
+        },
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: vertical ? 4 : 6,
+            vertical: 4,
+          ),
+          decoration: BoxDecoration(
+            color: fill.withValues(alpha: .95),
+            borderRadius: BorderRadius.circular(math.min(bw, bh) * .28),
+            boxShadow: [
+              BoxShadow(
+                color: fill.withValues(alpha: .65),
+                blurRadius: 6,
+                spreadRadius: 1,
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: vertical
+                ? _VerticalMangaText(
+                    text: bubble.translated,
+                    color: textColor,
+                    maxHeight: math.max(36, bh - 8),
+                  )
+                : ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: math.max(36, bw - 8)),
+                    child: Text(
+                      bubble.translated,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.24,
+                        fontWeight: FontWeight.w700,
+                        color: textColor,
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Traditional Japanese manga right-to-left vertical CJK typesetting for tall
+/// narrow speech balloons.
+class _VerticalMangaText extends StatelessWidget {
+  const _VerticalMangaText({
+    required this.text,
+    required this.color,
+    required this.maxHeight,
+  });
+
+  final String text;
+  final Color color;
+  final double maxHeight;
+
+  static String _verticalPunct(String ch) => switch (ch) {
+    '—' || '-' || '─' => '丨',
+    '…' => '⋮',
+    '（' || '(' => '︵',
+    '）' || ')' => '︶',
+    '「' => '﹁',
+    '」' => '﹂',
+    '《' => '︽',
+    '》' => '︾',
+    _ => ch,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final chars = text.characters.map(_verticalPunct).toList();
+    final perCol = math.max(3, (maxHeight / 15.0).floor()).clamp(3, 14);
+    final cols = <List<String>>[];
+    for (var i = 0; i < chars.length; i += perCol) {
+      cols.add(chars.sublist(i, math.min(i + perCol, chars.length)));
+    }
+    // Right-to-left column order (classic Japanese manga reading order)
+    final rtlCols = cols.reversed.toList();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var c = 0; c < rtlCols.length; c++) ...[
+          if (c > 0) const SizedBox(width: 2.5),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final ch in rtlCols[c])
+                Text(
+                  ch,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.08,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
 
 /// Renders AI-translated speech bubbles directly aligned over the active comic
 /// page, or as a compact readable side/bottom dialogue panel.
@@ -13,12 +266,16 @@ class MangaTranslationOverlay extends StatefulWidget {
     required this.displayMode,
     required this.onToggleDisplayMode,
     required this.onClose,
+    this.inspectedBubble,
+    this.onClearInspected,
   });
 
   final MangaTranslationResult result;
   final String displayMode; // 'bubble' | 'panel'
   final VoidCallback onToggleDisplayMode;
   final VoidCallback onClose;
+  final TranslatedBubble? inspectedBubble;
+  final VoidCallback? onClearInspected;
 
   @override
   State<MangaTranslationOverlay> createState() =>
@@ -26,7 +283,18 @@ class MangaTranslationOverlay extends StatefulWidget {
 }
 
 class _MangaTranslationOverlayState extends State<MangaTranslationOverlay> {
-  TranslatedBubble? _inspected;
+  TranslatedBubble? _localInspected;
+
+  TranslatedBubble? get _activeInspected =>
+      widget.inspectedBubble ?? _localInspected;
+
+  void _clearInspected() {
+    if (widget.onClearInspected != null) {
+      widget.onClearInspected!();
+    } else {
+      setState(() => _localInspected = null);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -136,123 +404,89 @@ class _MangaTranslationOverlayState extends State<MangaTranslationOverlay> {
       );
     }
 
+    // Standalone bubble overlay fallback (when not rendered inside PagePicture)
+    // or inspection toast when a bubble inside PagePicture is tapped.
+    final inspected = _activeInspected;
+    if (widget.inspectedBubble != null) {
+      return Stack(
+        children: [
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 92,
+            child: _inspectToast(inspected!),
+          ),
+        ],
+      );
+    }
+
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final w = constraints.maxWidth;
-        final h = constraints.maxHeight;
-        return Stack(
-          children: [
-            for (final bubble in widget.result.bubbles)
-              Positioned(
-                left: (bubble.xmin * w).clamp(4.0, math.max(4.0, w - 56)),
-                top: (bubble.ymin * h).clamp(4.0, math.max(4.0, h - 32)),
-                width: (bubble.width * w).clamp(52.0, w - 12),
-                height: (bubble.height * h).clamp(28.0, h - 12),
-                child: GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(
-                      () => _inspected = _inspected == bubble ? null : bubble,
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xffFCFBF7).withValues(alpha: .94),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: const Color(0xff161618).withValues(alpha: .18),
-                        width: .8,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: .16),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    alignment: Alignment.center,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: math.max(44, bubble.width * w - 10),
-                        ),
-                        child: Text(
-                          bubble.translated,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            height: 1.25,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xff161618),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (_inspected != null)
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 92,
-                child: Material(
-                  color: const Color(0xff161618).withValues(alpha: .92),
-                  borderRadius: BorderRadius.circular(16),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _inspected!.translated,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              if (_inspected!.original.isNotEmpty) ...[
-                                const SizedBox(height: 3),
-                                Text(
-                                  _inspected!.original,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: .72),
-                                    fontSize: 11.5,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => setState(() => _inspected = null),
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Colors.white70,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
+      builder: (context, constraints) => Stack(
+        children: [
+          PageBubbleLayer(
+            imageRect: Offset.zero & constraints.biggest,
+            result: widget.result,
+            onInspect: (b) => setState(
+              () => _localInspected = _localInspected == b ? null : b,
+            ),
+          ),
+          if (inspected != null)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 92,
+              child: _inspectToast(inspected),
+            ),
+        ],
+      ),
     );
   }
+
+  Widget _inspectToast(TranslatedBubble bubble) => Material(
+    color: const Color(0xff161618).withValues(alpha: .92),
+    borderRadius: BorderRadius.circular(16),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  bubble.translated,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (bubble.original.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    bubble.original,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .72),
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: _clearInspected,
+            icon: const Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: Colors.white70,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Clean 1-screen setup sheet for AI Comic Translation (Gemini / OpenAI-compatible).
@@ -325,15 +559,15 @@ class _MangaTranslatorConfigSheetState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            const Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.translate_rounded,
                   color: Color(0xffE5483F),
                   size: 22,
                 ),
-                const SizedBox(width: 8),
-                const Expanded(
+                SizedBox(width: 8),
+                Expanded(
                   child: LocalizedText(
                     '外国漫画 AI 实时翻译',
                     style: TextStyle(
@@ -347,7 +581,7 @@ class _MangaTranslatorConfigSheetState
             ),
             const SizedBox(height: 6),
             LocalizedText(
-              '支持日漫、韩漫、美漫一键识别气泡并自动嵌字翻译，译文会本地缓存不重复消耗额度。',
+              '支持日漫竖排气泡、原气泡吸色融合、条漫 1:1 贴合与离线持久化缓存，开启自动翻译后会自动后台预译下一页。',
               style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
@@ -459,11 +693,11 @@ class _MangaTranslatorConfigSheetState
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const LocalizedText(
-                '翻页自动实时翻译',
+                '翻页自动实时翻译 + 预译下一页',
                 style: TextStyle(fontSize: 13.5),
               ),
               subtitle: const LocalizedText(
-                '开启后切换下一页时自动翻译并叠绘气泡',
+                '翻页后自动译出当前页并在后台预译下一页，无缝连读',
                 style: TextStyle(fontSize: 11.5),
               ),
               value: autoTranslate,
