@@ -41,6 +41,8 @@ class ReadingProfile {
   static const toggles = {
     'rtl',
     'doublePage',
+    'doublePageShift',
+    'bookGutter',
     'autoCrop',
     'tapZones',
     'doubleTapZoom',

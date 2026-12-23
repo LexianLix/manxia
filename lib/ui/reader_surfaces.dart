@@ -77,6 +77,8 @@ class PagedSurface extends StatefulWidget {
     this.rtl = false,
     this.vertical = false,
     this.doublePage = false,
+    this.coverShift = true,
+    this.bookGutter = true,
     this.paper = false,
     this.crop = 0,
     this.autoCrop = false,
@@ -84,7 +86,49 @@ class PagedSurface extends StatefulWidget {
     this.decodeWidth = 1800,
   });
   final List<String> urls;
-  final bool web, rtl, vertical, doublePage, paper, autoCrop, guidedView;
+  final bool web,
+      rtl,
+      vertical,
+      doublePage,
+      coverShift,
+      bookGutter,
+      paper,
+      autoCrop,
+      guidedView;
+
+  /// Pure spread-slot pairing calculator (exposed for tests and reader layout).
+  /// When [coverShift] is true, page 0 sits solo as the cover (`[0], [1,2], [3,4]...`).
+  /// When [coverShift] is false, pages pair immediately from page 0 (`[0,1], [2,3]...`).
+  /// Any page in [widePages] (`width > height * 1.12`) always claims a solo full-width slot.
+  static List<List<int>> computeSpreadSlots({
+    required int count,
+    required bool doublePage,
+    required bool coverShift,
+    Set<int> widePages = const {},
+  }) {
+    if (!doublePage || count <= 0) {
+      return [for (var i = 0; i < count; i++) [i]];
+    }
+    final slots = <List<int>>[];
+    var i = 0;
+    if (coverShift) {
+      slots.add([0]);
+      i = 1;
+    }
+    while (i < count) {
+      if (widePages.contains(i)) {
+        slots.add([i]);
+        i++;
+      } else if (i + 1 < count && !widePages.contains(i + 1)) {
+        slots.add([i, i + 1]);
+        i += 2;
+      } else {
+        slots.add([i]);
+        i++;
+      }
+    }
+    return slots;
+  }
   final int startPage, decodeWidth;
   final double crop;
   final ReaderControl control;
@@ -206,30 +250,14 @@ class _PagedSurfaceState extends State<PagedSurface>
       '${widget.urls[index]}|${widget.decodeWidth}|${widget.autoCrop}';
 
   /// Smart spread slots: regular single pages pair up in doublePage mode,
-  /// while wide double-page spreads (width > height * 1.12) always get their
-  /// own full-width solo slot so spreads are NEVER sliced in half!
-  List<List<int>> get _spreadSlots {
-    if (!widget.doublePage || widget.urls.isEmpty) {
-      return [for (var i = 0; i < widget.urls.length; i++) [i]];
-    }
-    final slots = <List<int>>[
-      [0],
-    ];
-    var i = 1;
-    while (i < widget.urls.length) {
-      if (_widePages.contains(i)) {
-        slots.add([i]);
-        i++;
-      } else if (i + 1 < widget.urls.length && !_widePages.contains(i + 1)) {
-        slots.add([i, i + 1]);
-        i += 2;
-      } else {
-        slots.add([i]);
-        i++;
-      }
-    }
-    return slots;
-  }
+  /// honoring [widget.coverShift], while wide double-page spreads
+  /// (width > height * 1.12) always get their own full-width solo slot.
+  List<List<int>> get _spreadSlots => PagedSurface.computeSpreadSlots(
+    count: widget.urls.length,
+    doublePage: widget.doublePage,
+    coverShift: widget.coverShift,
+    widePages: _widePages,
+  );
 
   Set<int> get initialPages {
     final slots = _spreadSlots;
@@ -512,7 +540,7 @@ class _PagedSurfaceState extends State<PagedSurface>
                   scrollbars: false,
                 ),
                 key: ValueKey(
-                  '${widget.rtl}-${widget.vertical}-${widget.doublePage}',
+                  '${widget.rtl}-${widget.vertical}-${widget.doublePage}-${widget.coverShift}',
                 ),
                 controller: controller,
                 reverse: widget.rtl && !widget.vertical,
@@ -531,7 +559,7 @@ class _PagedSurfaceState extends State<PagedSurface>
                     slots[i.clamp(0, math.max(0, slots.length - 1))],
                   );
                   if (widget.rtl) images.sort((a, b) => b.compareTo(a));
-                  final content = Row(
+                  final spreadRow = Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       for (final entry in images.indexed)
@@ -548,6 +576,15 @@ class _PagedSurfaceState extends State<PagedSurface>
                         ),
                     ],
                   );
+                  final content = images.length == 2 && widget.bookGutter
+                      ? Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            spreadRow,
+                            const _BookSpineGutterShadow(),
+                          ],
+                        )
+                      : spreadRow;
                   if (!widget.paper || widget.vertical) {
                     return content;
                   }
@@ -562,7 +599,7 @@ class _PagedSurfaceState extends State<PagedSurface>
                           : 0.0;
                       // The image mesh owns the fold and shadow. A second clipping
                       // curve/rotation used to cut across it and darken whole pages.
-                      return Row(
+                      final curledRow = Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           for (final entry in images.indexed)
@@ -584,6 +621,13 @@ class _PagedSurfaceState extends State<PagedSurface>
                             ),
                         ],
                       );
+                      if (images.length == 2 && widget.bookGutter) {
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [curledRow, const _BookSpineGutterShadow()],
+                        );
+                      }
+                      return curledRow;
                     },
                   );
                 },
@@ -1404,6 +1448,37 @@ class _ImageZoomDialogState extends State<_ImageZoomDialog>
           ),
         ),
       ],
+    ),
+  );
+}
+
+/// Subtle physical tankobon spine crease shadow rendered down the center seam
+/// of paired double-page spreads.
+class _BookSpineGutterShadow extends StatelessWidget {
+  const _BookSpineGutterShadow();
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Center(
+      child: SizedBox(
+        key: const ValueKey('book-spine-gutter'),
+        width: 34,
+        height: double.infinity,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Colors.black.withValues(alpha: 0.0),
+                Colors.black.withValues(alpha: 0.10),
+                Colors.black.withValues(alpha: 0.22),
+                Colors.black.withValues(alpha: 0.10),
+                Colors.black.withValues(alpha: 0.0),
+              ],
+              stops: const [0.0, 0.34, 0.5, 0.66, 1.0],
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }

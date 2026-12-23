@@ -41,6 +41,23 @@ class TranslatedBubble {
     'zh': translated,
   };
 
+  TranslatedBubble copyWith({String? original, String? translated}) =>
+      TranslatedBubble(
+        ymin: ymin,
+        xmin: xmin,
+        ymax: ymax,
+        xmax: xmax,
+        original: original ?? this.original,
+        translated: translated ?? this.translated,
+      );
+
+  bool matchesBox(TranslatedBubble other) =>
+      (ymin - other.ymin).abs() < 0.001 &&
+      (xmin - other.xmin).abs() < 0.001 &&
+      (ymax - other.ymax).abs() < 0.001 &&
+      (xmax - other.xmax).abs() < 0.001 &&
+      original == other.original;
+
   static TranslatedBubble? fromRaw(Map<String, dynamic> raw) {
     final box = raw['box'];
     final translated = (raw['zh'] ?? raw['translated'] ?? raw['text'] ?? '')
@@ -198,17 +215,45 @@ class MangaTranslatorException implements Exception {
   String toString() => message;
 }
 
-/// Real-time AI comic page translator with persistent disk LRU cache and
-/// deduplicated background next-page pre-translation.
+class ChapterBatchProgress {
+  const ChapterBatchProgress({
+    required this.done,
+    required this.total,
+    required this.cached,
+    required this.failed,
+    this.cancelled = false,
+  });
+
+  final int done;
+  final int total;
+  final int cached;
+  final int failed;
+  final bool cancelled;
+
+  double get fraction => total <= 0 ? 1.0 : (done / total).clamp(0.0, 1.0);
+}
+
+class ChapterBatchCancelToken {
+  bool _cancelled = false;
+  bool get isCancelled => _cancelled;
+  void cancel() => _cancelled = true;
+}
+
+/// Real-time AI comic page translator with persistent disk LRU cache,
+/// per-series character/term glossary, inline bubble override persistence,
+/// and cancellable whole-chapter batch pre-translation.
 class MangaTranslatorService {
   MangaTranslatorService._();
   static final MangaTranslatorService instance = MangaTranslatorService._();
 
   static const _diskKey = 'manxia.translation.cache.v1';
-  static const _maxDiskEntries = 60;
+  static const _glossaryDiskKey = 'manxia.translation.glossary.v1';
+  static const _maxDiskEntries = 80;
+  static const _maxGlossaryTermsPerSeries = 80;
 
   final Map<String, MangaTranslationResult> _cache = {};
   final Map<String, Future<MangaTranslationResult>> _inFlight = {};
+  final Map<String, Map<String, String>> _glossaries = {};
   SharedPreferences? _prefs;
   bool _hydrated = false;
 
@@ -219,24 +264,137 @@ class MangaTranslatorService {
     if (_hydrated) return;
     _hydrated = true;
     final raw = prefs.getString(_diskKey);
-    if (raw == null || raw.isEmpty) return;
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        for (final item in decoded) {
-          if (item is Map) {
-            final res = MangaTranslationResult.fromJson(
-              Map<String, dynamic>.from(item),
-            );
-            if (res != null) {
-              _cache[_cacheKey(res.url, res.targetLang)] = res;
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is Map) {
+              final res = MangaTranslationResult.fromJson(
+                Map<String, dynamic>.from(item),
+              );
+              if (res != null) {
+                _cache[_cacheKey(res.url, res.targetLang)] = res;
+              }
             }
           }
         }
+      } catch (_) {
+        // Corrupt cache entries are safely ignored.
       }
-    } catch (_) {
-      // Corrupt cache entries are safely ignored.
     }
+    final rawGlossary = prefs.getString(_glossaryDiskKey);
+    if (rawGlossary != null && rawGlossary.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawGlossary);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            if (entry.value is Map) {
+              final terms = <String, String>{};
+              for (final kv in (entry.value as Map).entries) {
+                final k = kv.key.toString().trim();
+                final v = kv.value.toString().trim();
+                if (k.isNotEmpty && v.isNotEmpty) terms[k] = v;
+              }
+              if (terms.isNotEmpty) {
+                _glossaries[entry.key.toString()] = terms;
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // Corrupt glossary entries are safely ignored.
+      }
+    }
+  }
+
+  Future<void> _persistGlossaries() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    try {
+      await prefs.setString(_glossaryDiskKey, jsonEncode(_glossaries));
+    } catch (_) {}
+  }
+
+  /// Returns an unmodifiable map of `sourceTerm -> targetTerm` for [seriesKey].
+  Map<String, String> glossaryForSeries(String seriesKey) {
+    final map = _glossaries[seriesKey];
+    if (map == null || map.isEmpty) return const {};
+    return Map<String, String>.unmodifiable(map);
+  }
+
+  Future<void> putGlossaryTerm(
+    String seriesKey,
+    String sourceTerm,
+    String targetTerm,
+  ) async {
+    final src = sourceTerm.trim();
+    final dst = targetTerm.trim();
+    if (seriesKey.isEmpty || src.isEmpty || dst.isEmpty) return;
+    final map = _glossaries.putIfAbsent(seriesKey, () => <String, String>{});
+    if (!map.containsKey(src) && map.length >= _maxGlossaryTermsPerSeries) {
+      map.remove(map.keys.first);
+    }
+    map[src] = dst;
+    await _persistGlossaries();
+  }
+
+  Future<void> removeGlossaryTerm(String seriesKey, String sourceTerm) async {
+    final map = _glossaries[seriesKey];
+    if (map == null) return;
+    map.remove(sourceTerm.trim());
+    if (map.isEmpty) _glossaries.remove(seriesKey);
+    await _persistGlossaries();
+  }
+
+  Future<void> clearGlossary(String seriesKey) async {
+    _glossaries.remove(seriesKey);
+    await _persistGlossaries();
+  }
+
+  /// Seed or overwrite a cached translation result (used by bubble overrides and tests).
+  Future<void> putCachedResult(MangaTranslationResult result) async {
+    final key = _cacheKey(result.url, result.targetLang);
+    _cache[key] = result;
+    await _persistCache();
+  }
+
+  /// Manually override a single translated bubble's text and persist to disk LRU cache.
+  Future<MangaTranslationResult?> updateBubbleTranslation({
+    required String url,
+    required String targetLang,
+    required TranslatedBubble target,
+    required String newTranslated,
+    String? newOriginal,
+  }) async {
+    final trimmed = newTranslated.trim();
+    if (trimmed.isEmpty) return null;
+    final key = _cacheKey(url, targetLang);
+    final existing = _cache[key];
+    if (existing == null) return null;
+    var changed = false;
+    final nextBubbles = [
+      for (final b in existing.bubbles)
+        if (!changed && b.matchesBox(target)) ...[
+          (() {
+            changed = true;
+            return b.copyWith(
+              translated: trimmed,
+              original: newOriginal?.trim(),
+            );
+          })(),
+        ] else
+          b,
+    ];
+    if (!changed) return existing;
+    final updated = MangaTranslationResult(
+      url: existing.url,
+      targetLang: existing.targetLang,
+      bubbles: nextBubbles,
+    );
+    _cache[key] = updated;
+    await _persistCache();
+    return updated;
   }
 
   Future<void> _persistCache() async {
@@ -278,18 +436,125 @@ class MangaTranslatorService {
     required String url,
     required bool web,
     required MangaTranslatorConfig config,
+    String? seriesKey,
   }) async {
     if (!config.configured) return null;
     final key = _cacheKey(url, config.targetLang);
     if (_cache.containsKey(key)) return _cache[key];
     try {
-      return await translatePage(url: url, web: web, config: config);
+      return await translatePage(
+        url: url,
+        web: web,
+        config: config,
+        seriesKey: seriesKey,
+      );
     } catch (_) {
       return null;
     }
   }
 
-  static String _buildPrompt(String targetLang) =>
+  /// Batch pre-translates all uncached pages in [urls] with bounded concurrency
+  /// (2 workers), per-series glossary injection, progress updates, and instant cancellation.
+  Future<ChapterBatchProgress> translateChapterBatch({
+    required List<String> urls,
+    required bool web,
+    required MangaTranslatorConfig config,
+    String? seriesKey,
+    ChapterBatchCancelToken? cancelToken,
+    void Function(ChapterBatchProgress progress)? onProgress,
+    Future<MangaTranslationResult> Function(String url)? pageRunner,
+    int concurrency = 2,
+  }) async {
+    final total = urls.length;
+    if (total == 0 || (!config.configured && pageRunner == null)) {
+      final empty = ChapterBatchProgress(
+        done: 0,
+        total: total,
+        cached: 0,
+        failed: 0,
+      );
+      onProgress?.call(empty);
+      return empty;
+    }
+
+    var done = 0;
+    var cached = 0;
+    var failed = 0;
+    final pending = <String>[];
+    for (final url in urls) {
+      if (_cache.containsKey(_cacheKey(url, config.targetLang))) {
+        done++;
+        cached++;
+      } else {
+        pending.add(url);
+      }
+    }
+    onProgress?.call(
+      ChapterBatchProgress(
+        done: done,
+        total: total,
+        cached: cached,
+        failed: failed,
+        cancelled: cancelToken?.isCancelled ?? false,
+      ),
+    );
+
+    var cursor = 0;
+    Future<void> worker() async {
+      while (true) {
+        if (cancelToken?.isCancelled ?? false) return;
+        if (cursor >= pending.length) return;
+        final url = pending[cursor++];
+        try {
+          if (pageRunner != null) {
+            final res = await pageRunner(url);
+            await putCachedResult(res);
+          } else {
+            await translatePage(
+              url: url,
+              web: web,
+              config: config,
+              seriesKey: seriesKey,
+            );
+          }
+        } catch (_) {
+          failed++;
+        } finally {
+          done++;
+          onProgress?.call(
+            ChapterBatchProgress(
+              done: done,
+              total: total,
+              cached: cached,
+              failed: failed,
+              cancelled: cancelToken?.isCancelled ?? false,
+            ),
+          );
+        }
+      }
+    }
+
+    final workerCount = pending.isEmpty
+        ? 0
+        : concurrency.clamp(1, pending.length);
+    await Future.wait([for (var i = 0; i < workerCount; i++) worker()]);
+
+    final finalProgress = ChapterBatchProgress(
+      done: done,
+      total: total,
+      cached: cached,
+      failed: failed,
+      cancelled: cancelToken?.isCancelled ?? false,
+    );
+    onProgress?.call(finalProgress);
+    return finalProgress;
+  }
+
+  static String buildPrompt(
+    String targetLang, {
+    Map<String, String> glossary = const {},
+  }) {
+    final buffer = StringBuffer(
       '''You are a professional manga/comic translator and typesetter.
 Detect every speech bubble, narration box, and prominent dialogue text on this comic page, and translate it naturally into $targetLang.
 Return STRICT JSON ONLY (no markdown, no explanation) in this exact format:
@@ -298,7 +563,19 @@ Rules:
 1. Coordinates ymin,xmin,ymax,xmax must be integers in [0, 1000] relative to image height/width.
 2. Keep translations concise, idiomatic, and matching manga tone so they fit inside the speech bubble.
 3. Order bubbles in natural reading order.
-4. If the page has no dialogue text (pure artwork), return {"bubbles":[]}.''';
+4. If the page has no dialogue text (pure artwork), return {"bubbles":[]}.''',
+    );
+    if (glossary.isNotEmpty) {
+      buffer.writeln();
+      buffer.writeln(
+        '5. Mandatory series glossary — ALWAYS use these exact translations for recurring names and terms:',
+      );
+      for (final entry in glossary.entries.take(40)) {
+        buffer.writeln('- ${entry.key} => ${entry.value}');
+      }
+    }
+    return buffer.toString();
+  }
 
   Future<Uint8List> _loadPageBytes(String url, bool web) async {
     if (url.startsWith('offline:')) {
@@ -346,6 +623,7 @@ Rules:
     required String url,
     required bool web,
     required MangaTranslatorConfig config,
+    String? seriesKey,
     bool forceRefresh = false,
     http.Client? client,
   }) async {
@@ -359,10 +637,14 @@ Rules:
     if (!forceRefresh && _inFlight.containsKey(key)) {
       return _inFlight[key]!;
     }
+    final glossary = seriesKey != null
+        ? glossaryForSeries(seriesKey)
+        : const <String, String>{};
     final future = _runTranslate(
       url: url,
       web: web,
       config: config,
+      glossary: glossary,
       key: key,
       client: client,
     );
@@ -380,13 +662,14 @@ Rules:
     required String url,
     required bool web,
     required MangaTranslatorConfig config,
+    required Map<String, String> glossary,
     required String key,
     http.Client? client,
   }) async {
     final bytes = await _loadPageBytes(url, web);
     final mime = _guessMime(bytes);
     final b64 = base64Encode(bytes);
-    final prompt = _buildPrompt(config.targetLang);
+    final prompt = buildPrompt(config.targetLang, glossary: glossary);
     final httpClient = client ?? http.Client();
     try {
       final String rawText;

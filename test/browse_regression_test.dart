@@ -9,7 +9,6 @@ import 'package:manxia/data/discovery.dart';
 import 'package:manxia/data/library.dart';
 import 'package:manxia/data/source_catalog.dart';
 import 'package:manxia/ui/glass_navigation.dart';
-import 'package:manxia/ui/materials.dart';
 import 'package:manxia/ui/source_browser.dart';
 import 'package:manxia/ui/discovery_page.dart';
 import 'package:manxia/ui/book_link.dart';

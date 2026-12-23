@@ -268,6 +268,8 @@ class MangaTranslationOverlay extends StatefulWidget {
     required this.onClose,
     this.inspectedBubble,
     this.onClearInspected,
+    this.onEditBubble,
+    this.onAddToGlossary,
   });
 
   final MangaTranslationResult result;
@@ -276,6 +278,8 @@ class MangaTranslationOverlay extends StatefulWidget {
   final VoidCallback onClose;
   final TranslatedBubble? inspectedBubble;
   final VoidCallback? onClearInspected;
+  final ValueChanged<TranslatedBubble>? onEditBubble;
+  final ValueChanged<TranslatedBubble>? onAddToGlossary;
 
   @override
   State<MangaTranslationOverlay> createState() =>
@@ -475,6 +479,28 @@ class _MangaTranslationOverlayState extends State<MangaTranslationOverlay> {
               ],
             ),
           ),
+          if (widget.onEditBubble != null)
+            IconButton(
+              tooltip: translate('编辑译文', Localizations.localeOf(context)),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => widget.onEditBubble!(bubble),
+              icon: const Icon(
+                Icons.edit_outlined,
+                size: 17,
+                color: Colors.white70,
+              ),
+            ),
+          if (widget.onAddToGlossary != null && bubble.original.isNotEmpty)
+            IconButton(
+              tooltip: translate('加入本书术语表', Localizations.localeOf(context)),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => widget.onAddToGlossary!(bubble),
+              icon: const Icon(
+                Icons.menu_book_outlined,
+                size: 17,
+                color: Color(0xff93C5FD),
+              ),
+            ),
           IconButton(
             onPressed: _clearInspected,
             icon: const Icon(
@@ -495,10 +521,16 @@ class MangaTranslatorConfigSheet extends StatefulWidget {
     super.key,
     required this.initial,
     required this.onSave,
+    this.glossaryCount = 0,
+    this.onOpenGlossary,
+    this.onBatchTranslate,
   });
 
   final MangaTranslatorConfig initial;
   final ValueChanged<MangaTranslatorConfig> onSave;
+  final int glossaryCount;
+  final VoidCallback? onOpenGlossary;
+  final VoidCallback? onBatchTranslate;
 
   @override
   State<MangaTranslatorConfigSheet> createState() =>
@@ -703,6 +735,43 @@ class _MangaTranslatorConfigSheetState
               value: autoTranslate,
               onChanged: (v) => setState(() => autoTranslate = v),
             ),
+            if (widget.onOpenGlossary != null ||
+                widget.onBatchTranslate != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  if (widget.onOpenGlossary != null)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          widget.onOpenGlossary!();
+                        },
+                        icon: const Icon(Icons.menu_book_outlined, size: 17),
+                        label: LocalizedText(
+                          widget.glossaryCount > 0
+                              ? '术语表 (${widget.glossaryCount})'
+                              : '本书术语表',
+                        ),
+                      ),
+                    ),
+                  if (widget.onOpenGlossary != null &&
+                      widget.onBatchTranslate != null)
+                    const SizedBox(width: 8),
+                  if (widget.onBatchTranslate != null)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          widget.onBatchTranslate!();
+                        },
+                        icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                        label: const LocalizedText('整话后台预译'),
+                      ),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
@@ -727,6 +796,183 @@ class _MangaTranslatorConfigSheetState
                 child: const LocalizedText('保存并启用实时翻译'),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Per-series character name & term glossary editor so AI translation keeps
+/// 100% consistent names across long-running manga chapters.
+class MangaGlossarySheet extends StatefulWidget {
+  const MangaGlossarySheet({
+    super.key,
+    required this.seriesKey,
+    required this.seriesTitle,
+    this.initialSource = '',
+    this.initialTarget = '',
+  });
+
+  final String seriesKey;
+  final String seriesTitle;
+  final String initialSource;
+  final String initialTarget;
+
+  @override
+  State<MangaGlossarySheet> createState() => _MangaGlossarySheetState();
+}
+
+class _MangaGlossarySheetState extends State<MangaGlossarySheet> {
+  late final _srcCtrl = TextEditingController(text: widget.initialSource);
+  late final _dstCtrl = TextEditingController(text: widget.initialTarget);
+
+  @override
+  void dispose() {
+    _srcCtrl.dispose();
+    _dstCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addTerm() async {
+    final s = _srcCtrl.text.trim();
+    final t = _dstCtrl.text.trim();
+    if (s.isEmpty || t.isEmpty) return;
+    await MangaTranslatorService.instance.putGlossaryTerm(
+      widget.seriesKey,
+      s,
+      t,
+    );
+    _srcCtrl.clear();
+    _dstCtrl.clear();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final terms = MangaTranslatorService.instance.glossaryForSeries(
+      widget.seriesKey,
+    );
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          22,
+          8,
+          22,
+          MediaQuery.viewInsetsOf(context).bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.menu_book_rounded, color: scheme.primary, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: LocalizedText(
+                    '本书术语与人名词典',
+                    style: const TextStyle(
+                      fontFamily: 'ArchiveSerif',
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (terms.isNotEmpty)
+                  TextButton(
+                    onPressed: () async {
+                      await MangaTranslatorService.instance.clearGlossary(
+                        widget.seriesKey,
+                      );
+                      if (mounted) setState(() {});
+                    },
+                    child: const LocalizedText('清空'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${widget.seriesTitle} · 翻页及整话预译时自动注入 Prompt，保证长篇角色名与招式译名统一。',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _srcCtrl,
+                    decoration: InputDecoration(
+                      labelText: '原文术语（如 五条悟）',
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  child: Icon(Icons.arrow_forward_rounded, size: 16),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: _dstCtrl,
+                    onSubmitted: (_) => _addTerm(),
+                    decoration: InputDecoration(
+                      labelText: '固定译名',
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _addTerm,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const LocalizedText('添加'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (terms.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: LocalizedText(
+                  '暂无自定义术语。阅读时点击任意翻译气泡，也可以一键将人名收入词典。',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final entry in terms.entries)
+                    InputChip(
+                      label: Text('${entry.key} → ${entry.value}'),
+                      onDeleted: () async {
+                        await MangaTranslatorService.instance
+                            .removeGlossaryTerm(widget.seriesKey, entry.key);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                ],
+              ),
           ],
         ),
       ),

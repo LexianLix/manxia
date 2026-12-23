@@ -35,6 +35,7 @@ class FileActions {
     bool folder = false,
   }) async {
     if (folder) {
+      // ignore: deprecated_member_use
       final path = await FilePicker.getDirectoryPath(dialogTitle: '选择漫画图片文件夹');
       if (path == null) return null;
       final list = await readImageFolder(path);

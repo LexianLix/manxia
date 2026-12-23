@@ -49,6 +49,11 @@ void main() {
     await tester.tap(find.byTooltip('我的'));
     await tester.pumpAndSettle();
     expect(find.text('阅读足迹与书签'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('夜间阅读室'),
+      220,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('夜间阅读室'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

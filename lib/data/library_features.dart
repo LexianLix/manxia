@@ -113,6 +113,8 @@ mixin LibraryFeatures on ChangeNotifier {
     'warmth': 0.0,
     'crop': 0.0,
     'doublePage': true,
+    'doublePageShift': true,
+    'bookGutter': true,
     'turn': 'paper',
     'background': 'theme',
     'autoScroll': 0.0,

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manxia/ui/materials.dart';
-import 'package:manxia/ui/room_design.dart';
 
 void main() {
   testWidgets('shared route chrome follows global quality and high contrast', (

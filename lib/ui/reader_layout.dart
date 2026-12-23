@@ -17,6 +17,8 @@ class ReaderLayout extends StatefulWidget {
     required this.mode,
     required this.rtl,
     required this.paired,
+    this.coverShift = true,
+    this.bookGutter = true,
     required this.startPage,
     required this.position,
     required this.control,
@@ -42,7 +44,7 @@ class ReaderLayout extends StatefulWidget {
     this.onRestart,
   });
   final List<String> urls;
-  final bool web, rtl, paired, paper, autoCrop, guidedView;
+  final bool web, rtl, paired, coverShift, bookGutter, paper, autoCrop, guidedView;
   final String mode;
   final int startPage, decodeWidth;
   final double position, speed, crop;
@@ -63,7 +65,13 @@ class ReaderLayout extends StatefulWidget {
   State<ReaderLayout> createState() => _ReaderLayoutState();
 }
 
-typedef _Layout = ({String mode, bool rtl, bool paired, bool continuous});
+typedef _Layout = ({
+  String mode,
+  bool rtl,
+  bool paired,
+  bool coverShift,
+  bool continuous,
+});
 
 class _ReaderLayoutState extends State<ReaderLayout>
     with SingleTickerProviderStateMixin {
@@ -82,6 +90,7 @@ class _ReaderLayoutState extends State<ReaderLayout>
     mode: widget.mode,
     rtl: widget.rtl,
     paired: widget.paired,
+    coverShift: widget.coverShift,
     continuous:
         widget.mode == 'strip' &&
         widget.continuous &&
@@ -305,6 +314,8 @@ class _ReaderLayoutState extends State<ReaderLayout>
             rtl: layer.layout.rtl,
             vertical: layer.layout.mode == 'vertical',
             doublePage: layer.layout.paired,
+            coverShift: layer.layout.coverShift,
+            bookGutter: widget.bookGutter,
             paper: widget.paper,
             crop: widget.crop,
             autoCrop: widget.autoCrop,

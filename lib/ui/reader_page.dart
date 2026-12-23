@@ -175,6 +175,11 @@ class _ReaderPageState extends State<ReaderPage>
   MangaTranslationResult? currentTranslation;
   TranslatedBubble? inspectedBubble;
   int translateGeneration = 0;
+  ChapterBatchCancelToken? batchTranslateCancel;
+  ChapterBatchProgress? batchTranslateProgress;
+
+  bool get doublePageShift => options['doublePageShift'] != false;
+  bool get bookGutter => options['bookGutter'] != false;
 
   bool get guidedView => options['guidedView'] == true && mode != 'strip';
 
@@ -205,6 +210,7 @@ class _ReaderPageState extends State<ReaderPage>
           url: urls[nextIdx],
           web: widget.web,
           config: cfg,
+          seriesKey: widget.comic.path,
         ),
       );
     }
@@ -434,11 +440,201 @@ class _ReaderPageState extends State<ReaderPage>
     }
   }
 
+  Future<void> openGlossarySheet({
+    String initialSource = '',
+    String initialTarget = '',
+  }) async {
+    chromeTimer?.cancel();
+    await showReaderSheet<void>(
+      (c) => MangaGlossarySheet(
+        seriesKey: widget.comic.path,
+        seriesTitle: widget.comic.title,
+        initialSource: initialSource,
+        initialTarget: initialTarget,
+      ),
+    );
+    if (mounted) {
+      setState(() {});
+      armChromeTimer();
+    }
+  }
+
+  Future<void> startBatchTranslateChapter() async {
+    final cfg = translatorConfig;
+    if (!cfg.configured) {
+      await openTranslatorConfig(translateAfter: false);
+      return;
+    }
+    if (urls.isEmpty) return;
+    batchTranslateCancel?.cancel();
+    final token = ChapterBatchCancelToken();
+    batchTranslateCancel = token;
+    final snapshotUrls = List<String>.from(urls);
+    setState(() {
+      showTranslation = true;
+      batchTranslateProgress = ChapterBatchProgress(
+        done: 0,
+        total: snapshotUrls.length,
+        cached: 0,
+        failed: 0,
+      );
+    });
+    showIsland(
+      ManxiaIslandNotice(
+        icon: Icons.auto_awesome_rounded,
+        title: '正在整话后台预译（0/${snapshotUrls.length} 页）',
+        actionLabel: '取消',
+        onAction: () {
+          token.cancel();
+          setState(() {
+            batchTranslateProgress = null;
+            islandNotice = null;
+          });
+        },
+      ),
+      duration: const Duration(minutes: 5),
+    );
+
+    final finalProg = await MangaTranslatorService.instance
+        .translateChapterBatch(
+          urls: snapshotUrls,
+          web: widget.web,
+          config: cfg,
+          seriesKey: widget.comic.path,
+          cancelToken: token,
+          onProgress: (p) {
+            if (!mounted || !identical(batchTranslateCancel, token)) return;
+            setState(() {
+              batchTranslateProgress = p;
+              final active = activePageUrl;
+              if (active != null) {
+                final fresh = MangaTranslatorService.instance.cached(
+                  active,
+                  cfg.targetLang,
+                );
+                if (fresh != null) currentTranslation = fresh;
+              }
+            });
+            if (!p.cancelled && p.done < p.total) {
+              showIsland(
+                ManxiaIslandNotice(
+                  icon: Icons.auto_awesome_rounded,
+                  title: '正在整话后台预译（${p.done}/${p.total} 页）',
+                  subtitle: p.failed > 0 ? '${p.failed} 页失败，其余已缓存' : '可边翻页边看，译好自动贴合',
+                  actionLabel: '取消',
+                  onAction: () {
+                    token.cancel();
+                    setState(() {
+                      batchTranslateProgress = null;
+                      islandNotice = null;
+                    });
+                  },
+                ),
+                duration: const Duration(minutes: 5),
+              );
+            }
+          },
+        );
+
+    if (!mounted || !identical(batchTranslateCancel, token)) return;
+    setState(() {
+      batchTranslateProgress = null;
+      batchTranslateCancel = null;
+      _syncPageTranslation(triggerAuto: false);
+    });
+    showIsland(
+      ManxiaIslandNotice(
+        icon: finalProg.cancelled
+            ? Icons.stop_circle_outlined
+            : Icons.check_circle_rounded,
+        title: finalProg.cancelled
+            ? '已停止整话预译（已完成 ${finalProg.done}/${finalProg.total} 页）'
+            : '整话预译完成（${finalProg.done - finalProg.failed}/${finalProg.total} 页已缓存）',
+        subtitle: finalProg.failed > 0 ? '${finalProg.failed} 页接口失败，翻到该页可重试' : null,
+      ),
+      duration: const Duration(seconds: 4),
+    );
+  }
+
+  Future<void> editInspectedBubble(TranslatedBubble bubble) async {
+    final url = activePageUrl;
+    if (url == null) return;
+    chromeTimer?.cancel();
+    final ctrl = TextEditingController(text: bubble.translated);
+    final edited = await showDialog<String>(
+      context: context,
+      animationStyle: RoomMotion.sheet(context),
+      builder: (c) => readerContent(
+        AlertDialog(
+          title: const LocalizedText('微调此气泡译文'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (bubble.original.isNotEmpty) ...[
+                Text(
+                  bubble.original,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: readerTheme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              TextField(
+                controller: ctrl,
+                maxLines: 4,
+                minLines: 1,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: '修正译文（立即写入本地缓存）',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const LocalizedText('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, ctrl.text),
+              child: const LocalizedText('保存修正'),
+            ),
+          ],
+        ),
+      ),
+    );
+    Future.delayed(const Duration(seconds: 1), ctrl.dispose);
+    if (!mounted) return;
+    armChromeTimer();
+    if (edited == null || edited.trim().isEmpty) return;
+    final updated = await MangaTranslatorService.instance
+        .updateBubbleTranslation(
+          url: url,
+          targetLang: translatorConfig.targetLang,
+          target: bubble,
+          newTranslated: edited,
+        );
+    if (!mounted || updated == null) return;
+    setState(() {
+      currentTranslation = updated;
+      inspectedBubble = bubble.copyWith(translated: edited.trim());
+    });
+  }
+
   Future<void> openTranslatorConfig({bool translateAfter = false}) async {
     chromeTimer?.cancel();
+    final glossaryCount = MangaTranslatorService.instance
+        .glossaryForSeries(widget.comic.path)
+        .length;
     final saved = await showReaderSheet<MangaTranslatorConfig>(
       (c) => MangaTranslatorConfigSheet(
         initial: translatorConfig,
+        glossaryCount: glossaryCount,
+        onOpenGlossary: () => openGlossarySheet(),
+        onBatchTranslate: startBatchTranslateChapter,
         onSave: (next) => widget.library.setOption('translator', next.toJson()),
       ),
     );
@@ -491,6 +687,7 @@ class _ReaderPageState extends State<ReaderPage>
         url: url,
         web: widget.web,
         config: cfg,
+        seriesKey: widget.comic.path,
         forceRefresh: forceRefresh,
       );
       if (!mounted || gen != translateGeneration) return;
@@ -1645,6 +1842,8 @@ class _ReaderPageState extends State<ReaderPage>
         mode: mode,
         rtl: rtl,
         paired: paired,
+        coverShift: doublePageShift,
+        bookGutter: bookGutter,
         startPage: value.page,
         position: value.position,
         control: value.control,
@@ -1966,6 +2165,7 @@ class _ReaderPageState extends State<ReaderPage>
     chromeTimer?.cancel();
     islandTimer?.cancel();
     saveTimer?.cancel();
+    batchTranslateCancel?.cancel();
     if (total > 0 && scene?.presented == true) {
       final value = record();
       final library = widget.library;
@@ -2634,6 +2834,11 @@ class _ReaderPageState extends State<ReaderPage>
                             inspectedBubble: inspectedBubble,
                             onClearInspected: () =>
                                 setState(() => inspectedBubble = null),
+                            onEditBubble: editInspectedBubble,
+                            onAddToGlossary: (b) => openGlossarySheet(
+                              initialSource: b.original,
+                              initialTarget: b.translated,
+                            ),
                             onToggleDisplayMode: () {
                               final cfg = translatorConfig;
                               final next = cfg.copyWith(
@@ -3170,6 +3375,10 @@ class _ReaderPageState extends State<ReaderPage>
                   const Divider(height: 16),
                   toggle('从右向左翻页', 'rtl'),
                   toggle('宽屏自动双页', 'doublePage'),
+                  if (options['doublePage'] == true) ...[
+                    toggle('双页封面单页偏移', 'doublePageShift'),
+                    toggle('实体书脊中缝阴影', 'bookGutter'),
+                  ],
                   toggle('自动裁白边', 'autoCrop'),
                   toggle('切章提示', 'showChapterSwitchToast'),
                   if (OfflineLibrary.instance != null) ...[
