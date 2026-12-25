@@ -127,6 +127,19 @@ class _SuperResImageFilterState extends State<SuperResImageFilter> {
       );
     }
     // Clean fallback for platforms/tests without runtime shader filter support.
+    if (widget.mode == SuperResMode.anime4k) {
+      final k = 1.0 + 0.10 * widget.strength;
+      final shift = -10.0 * widget.strength;
+      return ColorFiltered(
+        colorFilter: ColorFilter.matrix(<double>[
+          k, 0, 0, 0, shift,
+          0, k, 0, 0, shift,
+          0, 0, k, 0, shift,
+          0, 0, 0, 1, 0,
+        ]),
+        child: widget.child,
+      );
+    }
     if (widget.mode == SuperResMode.ink) {
       return ColorFiltered(
         colorFilter: const ColorFilter.matrix(<double>[
@@ -159,21 +172,26 @@ class SuperResScope extends InheritedWidget {
     super.key,
     required this.mode,
     this.strength = 0.80,
+    this.bypass = false,
     required super.child,
   });
 
   final SuperResMode mode;
   final double strength;
+  final bool bypass;
 
   static ({SuperResMode mode, double strength}) of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<SuperResScope>();
+    final effectiveMode = (scope?.bypass ?? false)
+        ? SuperResMode.off
+        : (scope?.mode ?? SuperResMode.off);
     return (
-      mode: scope?.mode ?? SuperResMode.off,
+      mode: effectiveMode,
       strength: scope?.strength ?? 0.80,
     );
   }
 
   @override
   bool updateShouldNotify(SuperResScope old) =>
-      old.mode != mode || old.strength != strength;
+      old.mode != mode || old.strength != strength || old.bypass != bypass;
 }

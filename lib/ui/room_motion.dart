@@ -4,15 +4,15 @@ import 'package:flutter/material.dart';
 abstract final class RoomMotion {
   static const press = Duration(milliseconds: 120);
   static const feedback = Duration(milliseconds: 180);
-  static const page = Duration(milliseconds: 280);
-  static const scene = Duration(milliseconds: 260);
+  static const page = Duration(milliseconds: 320);
+  static const scene = Duration(milliseconds: 280);
   static const arrival = Duration(milliseconds: 420);
-  static const cover = Duration(milliseconds: 320);
-  static const book = Duration(milliseconds: 360);
+  static const cover = Duration(milliseconds: 340);
+  static const book = Duration(milliseconds: 380);
   static const bookReturn = Duration(milliseconds: 300);
   static const flight = Duration(milliseconds: 440);
-  static const settle = SpringDescription(mass: 1, stiffness: 360, damping: 32);
-  static const ease = Cubic(.22, 1, .36, 1);
+  static const settle = SpringDescription(mass: 1, stiffness: 360, damping: 30);
+  static const ease = Cubic(.16, 1, .3, 1);
   static const travel = Cubic(.2, .75, .25, 1);
 
   /// Fade through the shared backdrop instead of drawing two readable pages
@@ -67,15 +67,19 @@ class RoomPageTransitions extends PageTransitionsBuilder {
       }
       final t = RoomMotion.ease.transform(secondary.value);
       return FractionalTranslation(
-        translation: Offset(-.18 * t, 0),
-        child: child,
+        translation: Offset(-.16 * t, 0),
+        child: Transform.scale(
+          scale: 1.0 - .05 * t,
+          alignment: Alignment.center,
+          child: child,
+        ),
       );
     },
   );
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 240);
+  Duration get transitionDuration => const Duration(milliseconds: 320);
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 260);
 
   @override
   Widget buildTransitions<T>(
@@ -106,27 +110,31 @@ class RoomPageTransitions extends PageTransitionsBuilder {
         final depth = RoomMotion.ease.transform(secondaryAnimation.value);
         final sliding = animation.value < 1 && animation.value > 0;
         return FractionalTranslation(
-          translation: Offset((1 - t) - .18 * depth, 0),
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: .12 * depth),
+          translation: Offset((1 - t) - .16 * depth, 0),
+          child: Transform.scale(
+            scale: 1.0 - .05 * depth,
+            alignment: Alignment.center,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: .16 * depth),
+              ),
+              child: sliding
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surface,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: .18),
+                            blurRadius: 24,
+                            offset: const Offset(-6, 0),
+                          ),
+                        ],
+                      ),
+                      child: child!,
+                    )
+                  : child!,
             ),
-            child: sliding
-                ? DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: .14),
-                          blurRadius: 18,
-                          offset: const Offset(-4, 0),
-                        ),
-                      ],
-                    ),
-                    child: child!,
-                  )
-                : child!,
           ),
         );
       },
@@ -161,9 +169,9 @@ class ReaderChrome extends StatelessWidget {
         child: ExcludeSemantics(
           excluding: !visible || t <= .5,
           child: Transform.translate(
-            offset: Offset(0, (1 - t) * (top ? -14 : 14)),
+            offset: Offset(0, (1 - t) * (top ? -26 : 26)),
             child: Transform.scale(
-              scale: .965 + .035 * t,
+              scale: .955 + .045 * t,
               alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
               child: Opacity(opacity: t, child: child),
             ),

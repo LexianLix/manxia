@@ -178,18 +178,9 @@ class _WifiDropAndOpdsPageState extends State<WifiDropAndOpdsPage> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: scheme.primary.withValues(alpha: .12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.wifi_tethering_rounded,
-                          color: scheme.primary,
-                          size: 20,
-                        ),
+                      _RadarBeacon(
+                        active: _server != null,
+                        color: scheme.primary,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -536,4 +527,95 @@ class _WifiDropAndOpdsPageState extends State<WifiDropAndOpdsPage> {
       ),
     );
   }
+}
+
+
+class _RadarBeacon extends StatefulWidget {
+  const _RadarBeacon({required this.active, required this.color});
+  final bool active;
+  final Color color;
+
+  @override
+  State<_RadarBeacon> createState() => _RadarBeaconState();
+}
+
+class _RadarBeaconState extends State<_RadarBeacon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  );
+
+  void _sync() {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (widget.active && !reduced) {
+      if (!_pulse.isAnimating) _pulse.repeat();
+    } else {
+      _pulse.stop();
+      _pulse.value = 0;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_RadarBeacon old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active) _sync();
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 42,
+    height: 42,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        if (widget.active)
+          AnimatedBuilder(
+            animation: _pulse,
+            builder: (_, _) {
+              final t = _pulse.value;
+              return Transform.scale(
+                scale: 1.0 + t * .55,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: widget.color.withValues(alpha: (1 - t) * .55),
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: widget.color.withValues(alpha: widget.active ? .18 : .10),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            Icons.wifi_tethering_rounded,
+            color: widget.color,
+            size: 20,
+          ),
+        ),
+      ],
+    ),
+  );
 }

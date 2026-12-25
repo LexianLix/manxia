@@ -756,7 +756,14 @@ class _Spine extends StatelessWidget {
                     ? 192
                     : 128,
                 animate: false,
-                fallback: ColoredBox(color: cloth),
+                fallback: volume.featured
+                    ? _ArchivalCoverFallback(
+                        title: title,
+                        cloth: cloth,
+                        foil: foil,
+                        ink: ink,
+                      )
+                    : ColoredBox(color: cloth),
               ),
             ),
             // Realistic cylindrical spine ridge lighting & binding crease
@@ -877,6 +884,63 @@ class _Spine extends StatelessWidget {
   }
 }
 
+class _ArchivalCoverFallback extends StatelessWidget {
+  const _ArchivalCoverFallback({
+    required this.title,
+    required this.cloth,
+    required this.foil,
+    required this.ink,
+  });
+
+  final String title;
+  final Color cloth, foil, ink;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: cloth,
+    child: Padding(
+      padding: const EdgeInsets.all(7),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(2.5),
+          border: Border.all(color: foil.withValues(alpha: .58), width: .85),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                width: 18,
+                height: 1.5,
+                color: foil.withValues(alpha: .72),
+              ),
+              Text(
+                title,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: ink,
+                  fontFamily: 'ArchiveSerif',
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.22,
+                ),
+              ),
+              Container(
+                width: 12,
+                height: 1.5,
+                color: foil.withValues(alpha: .52),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class _ShelfLight extends CustomPainter {
   const _ShelfLight(this.dark, this.highContrast, this.outline);
 
@@ -886,7 +950,7 @@ class _ShelfLight extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final y = size.height - 24;
-    final surface = Rect.fromLTWH(0, y - 5, size.width, 14);
+    final surface = Rect.fromLTWH(0, y - 5, size.width, 15);
     final paint = Paint();
     if (!highContrast) {
       final glow = Rect.fromLTWH(0, 0, size.width, y);
@@ -894,28 +958,29 @@ class _ShelfLight extends CustomPainter {
         glow,
         paint
           ..shader = RadialGradient(
-            center: const Alignment(-.55, -.7),
-            radius: .96,
+            center: const Alignment(-.50, -.75),
+            radius: 1.0,
             colors: [
-              dark ? const Color(0x195addff) : const Color(0x26b6d6dd),
+              dark ? const Color(0x18F0C896) : const Color(0x20D6B894),
               Colors.transparent,
             ],
           ).createShader(glow),
       );
+      // Soft contact shadow directly under the oak/walnut shelf ledge
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           surface.shift(const Offset(0, 6)),
-          const Radius.circular(3),
+          const Radius.circular(4),
         ),
         paint
           ..shader = null
-          ..color = dark ? const Color(0x8610171c) : const Color(0x38334855)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+          ..color = dark ? const Color(0x900A0908) : const Color(0x363A2E23)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
       );
       paint.maskFilter = null;
     }
     canvas.drawRRect(
-      RRect.fromRectAndRadius(surface, const Radius.circular(3)),
+      RRect.fromRectAndRadius(surface, const Radius.circular(3.5)),
       paint
         ..color = outline
         ..shader = highContrast
@@ -923,19 +988,19 @@ class _ShelfLight extends CustomPainter {
             : LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                stops: const [0, .39, .43, 1],
+                stops: const [0, .28, .36, 1],
                 colors: dark
                     ? const [
-                        Color(0xff394952),
-                        Color(0xff596c78),
-                        Color(0xff34454e),
-                        Color(0xff232c35),
+                        Color(0xff3B332D),
+                        Color(0xff4A4038),
+                        Color(0xff2B2420),
+                        Color(0xff1C1815),
                       ]
                     : const [
-                        Color(0xffcedde0),
-                        Color(0xffecf3f4),
-                        Color(0xffa5bbc3),
-                        Color(0xff879da9),
+                        Color(0xffECE3D5),
+                        Color(0xffF6EFE4),
+                        Color(0xffD4C3AC),
+                        Color(0xffB9A388),
                       ],
               ).createShader(surface),
     );

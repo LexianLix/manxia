@@ -126,7 +126,7 @@ class _MilkGlassState extends State<MilkGlass> {
     // 120Hz optimization: single-pass lightweight blur ONLY for floating bars
     // and reader sheets; zero double-composed blur+shader GPU readbacks.
     final useBlur = high && !contrast && (floating || widget.role == GlassRole.panel);
-    final sigma = ((widget.blurSigma ?? (floating ? 12 : 10)).clamp(4.0, 14.0)) * blurScale;
+    final sigma = ((widget.blurSigma ?? (floating ? 18 : 10)).clamp(4.0, 22.0)) * blurScale;
     final ui.ImageFilter filter = ui.ImageFilter.blur(
       sigmaX: useBlur ? sigma : 0,
       sigmaY: useBlur ? sigma : 0,
@@ -144,13 +144,13 @@ class _MilkGlassState extends State<MilkGlass> {
             borderRadius: BorderRadius.circular(widget.radius),
             color: surfaceColor.withValues(
               alpha: contrast
-                  ? .97
+                  ? .98
                   : widget.tintOpacity ??
                         (useBlur
                             ? (floating
-                                  ? (dark ? .78 : .86)
-                                  : (dark ? .86 : .92))
-                            : (dark ? .94 : .96)),
+                                  ? (dark ? .88 : .93)
+                                  : (dark ? .88 : .94))
+                            : (dark ? .95 : .97)),
             ),
             border: Border.all(
               color: scheme.onSurface.withValues(

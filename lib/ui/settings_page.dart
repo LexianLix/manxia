@@ -5,6 +5,7 @@ import '../data/dm5_source.dart';
 import '../data/highlight_clips.dart';
 import '../data/library.dart';
 import '../data/manga_translator.dart';
+import '../data/reading_journal.dart';
 import 'advanced_settings.dart';
 import 'ai_super_resolution.dart';
 import 'appearance_settings.dart';
@@ -172,40 +173,58 @@ class SettingsPage extends StatelessWidget {
     required String title,
     String? subtitle,
     required IconData icon,
-    required Color color,
+    Color? accent,
     required VoidCallback onTap,
-  }) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-    minLeadingWidth: 34,
-    leading: Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .13),
-        borderRadius: BorderRadius.circular(11),
-      ),
-      child: Icon(icon, size: 18, color: color),
-    ),
-    title: LocalizedText(
-      title,
-      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
-    ),
-    subtitle: subtitle == null
-        ? null
-        : LocalizedText(
-            subtitle,
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      minLeadingWidth: 34,
+      leading: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: accent != null
+              ? accent.withValues(alpha: dark ? .18 : .10)
+              : (dark
+                    ? Colors.white.withValues(alpha: .07)
+                    : const Color(0xffF1F0EC)),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: (accent ?? scheme.onSurface).withValues(
+              alpha: dark ? .10 : .06,
             ),
+            width: .6,
           ),
-    trailing: Icon(
-      CupertinoIcons.chevron_right,
-      size: 14,
-      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .32),
-    ),
-    onTap: onTap,
-  );
+        ),
+        child: Icon(
+          icon,
+          size: 18,
+          color: accent ?? scheme.onSurface.withValues(alpha: .82),
+        ),
+      ),
+      title: LocalizedText(
+        title,
+        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
+      ),
+      subtitle: subtitle == null
+          ? null
+          : LocalizedText(
+              subtitle,
+              style: TextStyle(
+                fontSize: 12,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+      trailing: Icon(
+        CupertinoIcons.chevron_right,
+        size: 14,
+        color: scheme.onSurface.withValues(alpha: .32),
+      ),
+      onTap: onTap,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => VisibleListenableBuilder(
@@ -260,13 +279,19 @@ class SettingsPage extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: Row(
+                  child: Column(
                     children: [
-                      _statItem(context, '$bookCount', '藏书'),
-                      _divider(context),
-                      _statItem(context, '$historyCount', '读过'),
-                      _divider(context),
-                      _statItem(context, '$bookmarkCount', '书签'),
+                      Row(
+                        children: [
+                          _statItem(context, '$bookCount', '藏书'),
+                          _divider(context),
+                          _statItem(context, '$historyCount', '读过'),
+                          _divider(context),
+                          _statItem(context, '$bookmarkCount', '书签'),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _readingRhythmStrip(context),
                     ],
                   ),
                 ),
@@ -280,7 +305,7 @@ class SettingsPage extends StatelessWidget {
                         library.option<String>('superResMode', 'anime4k'),
                       ).label,
                       icon: Icons.auto_fix_high_rounded,
-                      color: scheme.primary,
+                      accent: scheme.primary,
                       onTap: () => _openSuperResSheet(context),
                     ),
                     _entry(
@@ -292,7 +317,6 @@ class SettingsPage extends StatelessWidget {
                           ? '已配置 AI 视觉模型 · 阅读器内一键翻译'
                           : '支持日漫 / 韩漫 / 美漫气泡嵌字翻译',
                       icon: Icons.translate_rounded,
-                      color: const Color(0xff2B7BF4),
                       onTap: () => _openAiTools(context),
                     ),
                   ],
@@ -307,7 +331,6 @@ class SettingsPage extends StatelessWidget {
                           ? '收藏神级分镜，生成实体画册分享卡'
                           : '已定格 ${HighlightClipStore.all(library).length} 张高光分镜',
                       icon: Icons.photo_filter_rounded,
-                      color: const Color(0xffD97706),
                       onTap: () => _openHighlights(context),
                     ),
                     _entry(
@@ -315,7 +338,6 @@ class SettingsPage extends StatelessWidget {
                       title: '无线传书与私有漫库',
                       subtitle: 'Wi-Fi 局域网传书 · Komga / OPDS 直连',
                       icon: Icons.wifi_tethering_rounded,
-                      color: const Color(0xff10B981),
                       onTap: () => _openWifiDrop(context),
                     ),
                     _entry(
@@ -323,7 +345,6 @@ class SettingsPage extends StatelessWidget {
                       title: '阅读足迹与书签',
                       subtitle: '查看最近阅读记录与页面笔记',
                       icon: CupertinoIcons.clock,
-                      color: scheme.primary,
                       onTap: () => _openHistory(context),
                     ),
                     _entry(
@@ -331,7 +352,6 @@ class SettingsPage extends StatelessWidget {
                       title: '离线与本地导入',
                       subtitle: '管理已下载章节或导入 CBZ / PDF',
                       icon: CupertinoIcons.arrow_down_circle,
-                      color: const Color(0xffC27D38),
                       onTap: () => _openOffline(context),
                     ),
                   ],
@@ -349,13 +369,21 @@ class SettingsPage extends StatelessWidget {
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(
-                          color: const Color(0xff5C6B9C).withValues(alpha: .14),
-                          borderRadius: BorderRadius.circular(11),
+                          color: dark
+                              ? Colors.white.withValues(alpha: .07)
+                              : const Color(0xffF1F0EC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: scheme.onSurface.withValues(
+                              alpha: dark ? .10 : .06,
+                            ),
+                            width: .6,
+                          ),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           CupertinoIcons.moon_stars,
                           size: 18,
-                          color: Color(0xff5C6B9C),
+                          color: scheme.onSurface.withValues(alpha: .82),
                         ),
                       ),
                       title: const LocalizedText(
@@ -376,7 +404,6 @@ class SettingsPage extends StatelessWidget {
                       title: '外观与阅读偏好',
                       subtitle: '壁纸背景、语言字号与默认阅读习惯',
                       icon: CupertinoIcons.paintbrush,
-                      color: const Color(0xff7E62B5),
                       onTap: () => _openSection(context, 'appearance', '外观与阅读偏好'),
                     ),
                     _entry(
@@ -384,7 +411,6 @@ class SettingsPage extends StatelessWidget {
                       title: '漫画源与备份',
                       subtitle: '切换书源与导入导出个人书库',
                       icon: CupertinoIcons.globe,
-                      color: const Color(0xff388E72),
                       onTap: () => _openSection(context, 'sources', '漫画源与备份'),
                     ),
                     _entry(
@@ -392,7 +418,6 @@ class SettingsPage extends StatelessWidget {
                       title: '关于与更新',
                       subtitle: '检查新版本与开源许可',
                       icon: CupertinoIcons.info_circle,
-                      color: const Color(0xff7A828F),
                       onTap: () => _openSection(context, 'updates', '关于与更新'),
                     ),
                   ],
@@ -423,6 +448,105 @@ class SettingsPage extends StatelessWidget {
           LocalizedText(
             label,
             style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _readingRhythmStrip(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final now = DateTime.now();
+    final dayMs = <String, int>{};
+    for (final entry in library.journal.activity.values) {
+      final d = entry['day'];
+      final ms = entry['milliseconds'];
+      if (d is String && ms is num && ms > 0) {
+        dayMs[d] = (dayMs[d] ?? 0) + ms.toInt();
+      }
+    }
+    for (final rec in library.history) {
+      if (rec.updatedAt > 0) {
+        final d = readingDay(DateTime.fromMillisecondsSinceEpoch(rec.updatedAt));
+        dayMs[d] = (dayMs[d] ?? 0) + 60000;
+      }
+    }
+    final days = [
+      for (var i = 27; i >= 0; i--)
+        readingDay(DateTime(now.year, now.month, now.day - i)),
+    ];
+    final activeDays = days.where((d) => (dayMs[d] ?? 0) > 0).length;
+
+    Color cellColor(int ms) {
+      if (ms <= 0) {
+        return scheme.onSurface.withValues(alpha: dark ? .08 : .06);
+      }
+      if (ms < 300000) return scheme.primary.withValues(alpha: .30);
+      if (ms < 1200000) return scheme.primary.withValues(alpha: .62);
+      return scheme.primary;
+    }
+
+    return Container(
+      key: const ValueKey('me-reading-rhythm'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.white.withValues(alpha: .035)
+            : const Color(0xffF6F5F2),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: LocalizedText(
+                  '近 28 天阅读节律',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$activeDays / 28 天',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: activeDays > 0
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < days.length; i++) ...[
+                if (i > 0) const SizedBox(width: 2.5),
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: cellColor(dayMs[days[i]] ?? 0),
+                        borderRadius: BorderRadius.circular(2.5),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),

@@ -309,10 +309,12 @@ class _ManxiaLensTabsState<T extends Object> extends State<ManxiaLensTabs<T>>
           width: double.infinity,
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: scheme.primary.withValues(alpha: dark ? .14 : .08),
+            color: dark
+                ? Colors.white.withValues(alpha: .07)
+                : const Color(0xffECEBE7),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: scheme.onSurface.withValues(alpha: dark ? .12 : .07),
+              color: scheme.onSurface.withValues(alpha: dark ? .10 : .06),
               width: .6,
             ),
           ),
@@ -406,10 +408,12 @@ class _ManxiaLensTabsState<T extends Object> extends State<ManxiaLensTabs<T>>
           height: rowHeight,
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: scheme.primary.withValues(alpha: dark ? .14 : .08),
+            color: dark
+                ? Colors.white.withValues(alpha: .07)
+                : const Color(0xffECEBE7),
             borderRadius: BorderRadius.circular(rowHeight / 2),
             border: Border.all(
-              color: scheme.onSurface.withValues(alpha: dark ? .12 : .07),
+              color: scheme.onSurface.withValues(alpha: dark ? .10 : .06),
               width: .6,
             ),
           ),

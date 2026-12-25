@@ -158,6 +158,12 @@ class _ReaderLayoutState extends State<ReaderLayout>
         widget.control.panelStatus.value = next.control.panelStatus.value;
       }
     });
+    next.control.activePanelRect.addListener(() {
+      if (mounted && identical(current, next)) {
+        widget.control.activePanelRect.value =
+            next.control.activePanelRect.value;
+      }
+    });
     final previous = current;
     if (previous != null && previous.control.transformPage == page) {
       next.control.transform = Matrix4.copy(previous.control.transform);

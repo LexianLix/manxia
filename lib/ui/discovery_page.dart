@@ -633,19 +633,10 @@ class _DiscoveryPageState extends State<DiscoveryPage>
       }
       return Column(
         key: const ValueKey('discovery-loading'),
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           heading('发现', '正在寻找下一段故事'),
-          for (var i = 0; i < 3; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Container(
-                height: 140,
-                decoration: BoxDecoration(
-                  color: quiet(context).withValues(alpha: .06),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-              ),
-            ),
+          const _DiscoveryShimmerSkeleton(),
         ],
       );
     }
@@ -1415,6 +1406,139 @@ class _SpotlightCarouselState extends State<_SpotlightCarousel> {
             ],
           ),
         ],
+      ],
+    );
+  }
+}
+
+
+class _DiscoveryShimmerSkeleton extends StatefulWidget {
+  const _DiscoveryShimmerSkeleton();
+
+  @override
+  State<_DiscoveryShimmerSkeleton> createState() =>
+      _DiscoveryShimmerSkeletonState();
+}
+
+class _DiscoveryShimmerSkeletonState extends State<_DiscoveryShimmerSkeleton>
+    with SingleTickerProviderStateMixin {
+  int _sweeps = 0;
+  late final AnimationController _wave = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted && _sweeps < 3) {
+        _sweeps++;
+        _wave.forward(from: 0);
+      }
+    });
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _wave.stop();
+      _wave.value = .45;
+    } else if (!_wave.isAnimating && _sweeps == 0) {
+      _sweeps = 1;
+      _wave.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _wave.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final base = dark ? const Color(0xff1C1E25) : const Color(0xffEAE9E4);
+    final highlight = dark ? const Color(0xff292C36) : const Color(0xffF7F6F3);
+
+    Widget shimmerBox({
+      double? width,
+      required double height,
+      double radius = 14,
+    }) => AnimatedBuilder(
+      animation: _wave,
+      builder: (_, _) {
+        final slide = -1.2 + _wave.value * 2.4;
+        return Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            gradient: LinearGradient(
+              begin: Alignment(slide - .6, -.35),
+              end: Alignment(slide + .6, .35),
+              colors: [base, highlight, base],
+              stops: const [0, .5, 1],
+            ),
+          ),
+        );
+      },
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Editorial hero card skeleton
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: dark ? const Color(0xff181A20) : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: scheme.onSurface.withValues(alpha: dark ? .08 : .055),
+              width: .8,
+            ),
+          ),
+          child: Row(
+            children: [
+              shimmerBox(width: 100, height: 138, radius: 11),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    shimmerBox(width: 68, height: 14, radius: 999),
+                    const SizedBox(height: 12),
+                    shimmerBox(height: 20, radius: 8),
+                    const SizedBox(height: 8),
+                    shimmerBox(width: 130, height: 14, radius: 7),
+                    const SizedBox(height: 18),
+                    shimmerBox(width: 92, height: 30, radius: 999),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        shimmerBox(width: 110, height: 18, radius: 8),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            for (var i = 0; i < 3; i++) ...[
+              if (i > 0) const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    shimmerBox(height: 152, radius: 13),
+                    const SizedBox(height: 8),
+                    shimmerBox(height: 13, radius: 6),
+                    const SizedBox(height: 5),
+                    shimmerBox(width: 56, height: 11, radius: 5),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
       ],
     );
   }

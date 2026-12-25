@@ -951,7 +951,11 @@ class _OpenBookTransitionState extends State<OpenBookTransition> {
               fit: StackFit.expand,
               children: [
                 Opacity(opacity: background, child: backdrop),
-                Opacity(opacity: t * coverage, child: child),
+                Transform.scale(
+                  scale: (.965 + .035 * t) * (.96 + .04 * coverage),
+                  alignment: Alignment.center,
+                  child: Opacity(opacity: t * coverage, child: child),
+                ),
               ],
             ),
           ),

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../data/comic.dart';
@@ -61,6 +63,27 @@ typedef _Item = ({_Segment segment, int page});
 class _ContinuousStripState extends State<ContinuousStrip> {
   final repairRevisions = <String, int>{};
   final repairing = <String>{};
+  final _decodedImages = <String, ui.Image>{};
+
+  Future<Uint8List?> _captureActivePng() async {
+    final visible = positions.itemPositions.value
+        .where((p) => p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1)
+        .toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    final list = items;
+    for (final pos in visible) {
+      final idx = pos.index - 1;
+      if (idx < 0 || idx >= list.length) continue;
+      final item = list[idx];
+      if (item.page < 0 || item.page >= item.segment.urls.length) continue;
+      final img = _decodedImages[item.segment.urls[item.page]];
+      if (img != null) {
+        final data = await img.toByteData(format: ui.ImageByteFormat.png);
+        if (data != null) return data.buffer.asUint8List();
+      }
+    }
+    return null;
+  }
   Future<void> repair(_Segment segment, int page) async {
     final address = segment.urls[page];
     if (!repairing.add(address)) return;
@@ -136,6 +159,7 @@ class _ContinuousStripState extends State<ContinuousStrip> {
         if (open(point)) break;
       }
     };
+    widget.control.captureActivePagePng = _captureActivePng;
     auto();
   }
 
@@ -451,6 +475,8 @@ class _ContinuousStripState extends State<ContinuousStrip> {
     positions.itemPositions.removeListener(report);
     widget.control.removeListener(jump);
     widget.control.onZoom = null;
+    widget.control.captureActivePagePng = null;
+    _decodedImages.clear();
     super.dispose();
   }
 
@@ -539,6 +565,12 @@ class _ContinuousStripState extends State<ContinuousStrip> {
                       zoomTargets.remove(owner);
                     } else {
                       zoomTargets[owner] = open;
+                    }
+                  },
+                  onImageDecoded: (img) {
+                    _decodedImages[segment.urls[item.page]] = img;
+                    if (_decodedImages.length > 16) {
+                      _decodedImages.remove(_decodedImages.keys.first);
                     }
                   },
                   onReady: (extent) {

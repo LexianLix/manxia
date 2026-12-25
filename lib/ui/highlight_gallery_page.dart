@@ -140,7 +140,14 @@ class HighlightGalleryPage extends StatelessWidget {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            _ClipArtwork(clip: clip, web: web, store: _store),
+                            Hero(
+                              tag: 'highlight-clip-${clip.id}',
+                              child: _ClipArtwork(
+                                clip: clip,
+                                web: web,
+                                store: _store,
+                              ),
+                            ),
                             Positioned(
                               right: 8,
                               bottom: 8,
@@ -399,11 +406,14 @@ class _HighlightCardStudioState extends State<_HighlightCardStudio> {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxHeight: 420),
                           child: Center(
-                            child: _ClipArtwork(
-                              clip: widget.clip,
-                              web: widget.web,
-                              store: widget.store,
-                              fit: BoxFit.contain,
+                            child: Hero(
+                              tag: 'highlight-clip-${widget.clip.id}',
+                              child: _ClipArtwork(
+                                clip: widget.clip,
+                                web: widget.web,
+                                store: widget.store,
+                                fit: BoxFit.contain,
+                              ),
                             ),
                           ),
                         ),

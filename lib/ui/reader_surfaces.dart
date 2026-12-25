@@ -30,14 +30,15 @@ class ReaderControl extends ChangeNotifier {
   ValueChanged<Offset>? onZoom;
   bool Function(int direction)? onStepPanel;
   VoidCallback? onResetPanel;
-  final ValueNotifier<({int current, int total})?> panelStatus = ValueNotifier(
-    null,
-  );
+  final ValueNotifier<({int current, int total, bool detected})?> panelStatus =
+      ValueNotifier(null);
+  final ValueNotifier<Rect?> activePanelRect = ValueNotifier(null);
   Future<Uint8List?> Function()? captureActivePagePng;
 
   @override
   void dispose() {
     panelStatus.dispose();
+    activePanelRect.dispose();
     super.dispose();
   }
   void go(int value, {double position = 0}) {
@@ -154,7 +155,9 @@ class _PagedSurfaceState extends State<PagedSurface>
     zoom.stop();
     if (!controller.hasClients) return;
     gestureTravel = Offset.zero;
-    if (zoomed || details.pointerCount > 1) {
+    if (widget.guidedView && _panelIndex >= 0 && details.pointerCount == 1) {
+      hold ??= controller.position.hold(() => hold = null);
+    } else if (zoomed || details.pointerCount > 1) {
       hold ??= controller.position.hold(() => hold = null);
     } else {
       widget.control.target = null;
@@ -170,7 +173,11 @@ class _PagedSurfaceState extends State<PagedSurface>
 
   void interactUpdate(ScaleUpdateDetails details) {
     if (!controller.hasClients) return;
-    if (zoomed || details.pointerCount > 1 || details.scale != 1) {
+    gestureTravel += details.focalPointDelta;
+    if (zoomed ||
+        details.pointerCount > 1 ||
+        details.scale != 1 ||
+        (widget.guidedView && _panelIndex >= 0)) {
       drag?.cancel();
       drag = null;
       hold ??= controller.position.hold(() => hold = null);
@@ -183,7 +190,6 @@ class _PagedSurfaceState extends State<PagedSurface>
       ),
       () => drag = null,
     );
-    gestureTravel += details.focalPointDelta;
     final primary = widget.vertical ? gestureTravel.dy : gestureTravel.dx;
     final cross = widget.vertical ? gestureTravel.dx : gestureTravel.dy;
     if (primary.abs() < cross.abs()) return;
@@ -203,6 +209,33 @@ class _PagedSurfaceState extends State<PagedSurface>
   void interactEnd(ScaleEndDetails details) {
     final active = drag;
     drag = null;
+    if (widget.guidedView &&
+        _panelIndex >= 0 &&
+        details.pointerCount == 0 &&
+        gestureTravel.dx.abs() >= 54 &&
+        gestureTravel.dx.abs() > gestureTravel.dy.abs() * 1.3) {
+      active?.cancel();
+      hold?.cancel();
+      hold = null;
+      final swipedLeft = gestureTravel.dx < 0;
+      final stepDir = widget.rtl ? (swipedLeft ? -1 : 1) : (swipedLeft ? 1 : -1);
+      final stepped = _stepPanel(stepDir);
+      if (!stepped && controller.hasClients) {
+      final target = ((controller.page ?? 0).round() + stepDir)
+          .clamp(0, math.max(0, _spreadSlots.length - 1))
+          .toInt();
+        if (target != (controller.page ?? 0).round()) {
+          controller.animateToPage(
+            target,
+            duration: RoomMotion.duration(context, RoomMotion.page),
+            curve: RoomMotion.ease,
+          );
+        } else {
+          _resetPanel();
+        }
+      }
+      return;
+    }
     if (details.pointerCount > 0) {
       active?.cancel();
     } else {
@@ -242,9 +275,11 @@ class _PagedSurfaceState extends State<PagedSurface>
 
   final prepared = <int, String>{};
   final _widePages = <int>{};
-  final _pagePanels = <int, List<Rect>>{};
+  final _pagePanels = <int, PanelDetectionResult>{};
+  final _detectingPages = <int>{};
   final _pageImages = <int, ui.Image>{};
   int _panelIndex = -1;
+  int? _pendingAutoEnterDir;
   String? announced;
   String identity(int index) =>
       '${widget.urls[index]}|${widget.decodeWidth}|${widget.autoCrop}';
@@ -268,72 +303,167 @@ class _PagedSurfaceState extends State<PagedSurface>
     return slots[slotIdx].toSet();
   }
 
+  int _activePageIndex() => controller.hasClients
+      ? page((controller.page ?? 0).round()).clamp(
+          0,
+          math.max(0, widget.urls.length - 1),
+        )
+      : widget.startPage.clamp(0, math.max(0, widget.urls.length - 1));
+
+  void _schedulePanelDetection(int index, {int? autoEnterDir}) {
+    if (!widget.guidedView) return;
+    if (_pagePanels.containsKey(index)) {
+      if (autoEnterDir != null && index == _activePageIndex()) {
+        _pendingAutoEnterDir = null;
+        _stepPanel(autoEnterDir);
+      }
+      return;
+    }
+    final img = _pageImages[index];
+    if (img == null) {
+      if (autoEnterDir != null) _pendingAutoEnterDir = autoEnterDir;
+      return;
+    }
+    if (!_detectingPages.add(index)) return;
+    ComicPanelDetector.detectDetailedFromImage(img, rtl: widget.rtl).then((
+      result,
+    ) {
+      _detectingPages.remove(index);
+      if (!mounted) return;
+      _pagePanels[index] = result;
+      if (widget.guidedView && index == _activePageIndex()) {
+        final dir = autoEnterDir ?? _pendingAutoEnterDir;
+        if (dir != null) {
+          _pendingAutoEnterDir = null;
+          _stepPanel(dir);
+        }
+      }
+    });
+  }
+
   void _onImageInfo(int index, ui.Image img) {
     _pageImages[index] = img;
     final isWide = img.width > img.height * 1.12;
     if (isWide && !_widePages.contains(index)) {
       if (mounted) setState(() => _widePages.add(index));
     }
-    if (widget.guidedView && !_pagePanels.containsKey(index)) {
-      ComicPanelDetector.detectFromImage(img, rtl: widget.rtl).then((panels) {
-        if (mounted) {
-          _pagePanels[index] = panels;
-        }
-      });
+    if (widget.guidedView) {
+      _schedulePanelDetection(
+        index,
+        autoEnterDir: index == _activePageIndex() ? _pendingAutoEnterDir : null,
+      );
     }
+  }
+
+  Rect _imageRectForActiveSlot(int activeIdx, Size vpSize) {
+    final slots = _spreadSlots;
+    final slotIdx = controller.hasClients
+        ? (controller.page ?? 0)
+              .round()
+              .clamp(0, math.max(0, slots.length - 1))
+              .toInt()
+        : view(activeIdx);
+    final imgs = slots.isEmpty ? [activeIdx] : List<int>.from(slots[slotIdx]);
+    if (widget.rtl) imgs.sort((a, b) => b.compareTo(a));
+    final img = _pageImages[activeIdx];
+    final targetBounds = imgs.length == 2
+        ? (imgs.first == activeIdx
+              ? Rect.fromLTWH(0, 0, vpSize.width / 2, vpSize.height)
+              : Rect.fromLTWH(
+                  vpSize.width / 2,
+                  0,
+                  vpSize.width / 2,
+                  vpSize.height,
+                ))
+        : Offset.zero & vpSize;
+    if (img == null) return targetBounds;
+    final align = imgs.length == 1
+        ? Alignment.center
+        : imgs.first == activeIdx
+        ? Alignment.centerRight
+        : Alignment.centerLeft;
+    return align.inscribe(
+      applyBoxFit(
+        BoxFit.contain,
+        Size(img.width.toDouble(), img.height.toDouble()),
+        targetBounds.size,
+      ).destination,
+      targetBounds,
+    );
   }
 
   bool _stepPanel(int direction) {
     if (!widget.guidedView || !controller.hasClients) return false;
-    final activeIdx = page((controller.page ?? 0).round()).clamp(
-      0,
-      math.max(0, widget.urls.length - 1),
-    );
-    final panels =
-        _pagePanels[activeIdx] ??
-        ComicPanelDetector.fallbackPanels(rtl: widget.rtl);
+    final activeIdx = _activePageIndex();
+    final cached = _pagePanels[activeIdx];
+    if (cached == null && _pageImages.containsKey(activeIdx)) {
+      // Trigger real detection immediately if the page was already decoded
+      // before Guided View was turned on!
+      _schedulePanelDetection(activeIdx, autoEnterDir: direction);
+    }
+    final result =
+        cached ??
+        PanelDetectionResult(
+          panels: ComicPanelDetector.fallbackPanels(rtl: widget.rtl),
+          detected: false,
+        );
+    final panels = result.panels;
     if (panels.isEmpty) return false;
     final next = _panelIndex < 0
         ? (direction > 0 ? 0 : panels.length - 1)
         : _panelIndex + direction;
     if (next < 0 || next >= panels.length) {
       _panelIndex = -1;
+      _pendingAutoEnterDir = direction;
       widget.control.panelStatus.value = null;
-      zoom.animate(Matrix4.identity(), MediaQuery.disableAnimationsOf(context));
+      widget.control.activePanelRect.value = null;
       return false;
     }
     _panelIndex = next;
+    _pendingAutoEnterDir = null;
     widget.control.panelStatus.value = (
       current: next + 1,
       total: panels.length,
+      detected: result.detected,
     );
     final box = context.findRenderObject() as RenderBox?;
     final vpSize = box?.size ?? MediaQuery.sizeOf(context);
-    final img = _pageImages[activeIdx];
-    final imgRect = img != null
-        ? Alignment.center.inscribe(
-            applyBoxFit(
-              BoxFit.contain,
-              Size(img.width.toDouble(), img.height.toDouble()),
-              vpSize,
-            ).destination,
-            Offset.zero & vpSize,
-          )
-        : Offset.zero & vpSize;
+    final imgRect = _imageRectForActiveSlot(activeIdx, vpSize);
+    final normalized = panels[next];
     final matrix = ComicPanelDetector.viewportMatrixForPanel(
-      normalizedPanel: panels[next],
+      normalizedPanel: normalized,
       imageRect: imgRect,
       viewportSize: vpSize,
     );
-    zoom.animate(matrix, MediaQuery.disableAnimationsOf(context));
+    final panelInImage = Rect.fromLTRB(
+      imgRect.left + normalized.left * imgRect.width,
+      imgRect.top + normalized.top * imgRect.height,
+      imgRect.left + normalized.right * imgRect.width,
+      imgRect.top + normalized.bottom * imgRect.height,
+    );
+    widget.control.activePanelRect.value = MatrixUtils.transformRect(
+      matrix,
+      panelInImage,
+    );
+    zoom.animate(
+      matrix,
+      MediaQuery.disableAnimationsOf(context),
+      duration: const Duration(milliseconds: 380),
+    );
     return true;
   }
 
   void _resetPanel() {
     _panelIndex = -1;
+    _pendingAutoEnterDir = null;
     widget.control.panelStatus.value = null;
-    if (zoomed) {
-      zoom.animate(Matrix4.identity(), MediaQuery.disableAnimationsOf(context));
+    widget.control.activePanelRect.value = null;
+    if (zoomed || viewport.value != Matrix4.identity()) {
+      zoom.animate(
+        Matrix4.identity(),
+        MediaQuery.disableAnimationsOf(context),
+        duration: const Duration(milliseconds: 300),
+      );
     }
   }
 
@@ -384,6 +514,14 @@ class _PagedSurfaceState extends State<PagedSurface>
     super.initState();
     viewport.addListener(transformed);
     widget.control.onZoom = (global) {
+      if (widget.guidedView) {
+        if (_panelIndex >= 0) {
+          _resetPanel();
+        } else {
+          _stepPanel(1);
+        }
+        return;
+      }
       final box = context.findRenderObject() as RenderBox?;
       if (box != null) {
         zoom.toggle(
@@ -446,6 +584,21 @@ class _PagedSurfaceState extends State<PagedSurface>
       final prior = controller;
       controller = PageController(initialPage: view(widget.startPage));
       WidgetsBinding.instance.addPostFrameCallback((_) => prior.dispose());
+    }
+    if (old.rtl != widget.rtl) {
+      _pagePanels.clear();
+      _detectingPages.clear();
+    }
+    if (!old.guidedView && widget.guidedView) {
+      final idx = _activePageIndex();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.guidedView) return;
+        _schedulePanelDetection(idx, autoEnterDir: 1);
+        if (idx + 1 < widget.urls.length) _schedulePanelDetection(idx + 1);
+        if (idx - 1 >= 0) _schedulePanelDetection(idx - 1);
+      });
+    } else if (old.guidedView && !widget.guidedView) {
+      _resetPanel();
     }
     if (prepared.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -549,9 +702,19 @@ class _PagedSurfaceState extends State<PagedSurface>
                     : Axis.horizontal,
                 itemCount: _spreadSlots.length,
                 onPageChanged: (v) {
+                  final nextIdx = page(v);
+                  final enterDir = widget.guidedView ? _pendingAutoEnterDir : null;
                   _panelIndex = -1;
                   widget.control.panelStatus.value = null;
-                  widget.onPosition(page(v), 0);
+                  widget.control.activePanelRect.value = null;
+                  if (zoomed) viewport.value = Matrix4.identity();
+                  widget.onPosition(nextIdx, 0);
+                  if (widget.guidedView) {
+                    _schedulePanelDetection(nextIdx, autoEnterDir: enterDir);
+                    if (nextIdx + 1 < widget.urls.length) {
+                      _schedulePanelDetection(nextIdx + 1);
+                    }
+                  }
                 },
                 itemBuilder: (context, i) {
                   final slots = _spreadSlots;
@@ -673,6 +836,7 @@ class StripSurface extends StatefulWidget {
 
 class _StripSurfaceState extends State<StripSurface> {
   final zoomTargets = <Object, bool Function(Offset)>{};
+  final _stripImages = <int, ui.Image>{};
   final scroll = ItemScrollController();
   final positions = ItemPositionsListener.create();
   final offset = ScrollOffsetController();
@@ -682,6 +846,27 @@ class _StripSurfaceState extends State<StripSurface> {
   late final initialPage = widget.startPage;
   late final initialFraction = widget.position;
   double height = 600;
+
+  Future<Uint8List?> _captureActivePng() async {
+    final visible = positions.itemPositions.value
+        .where((p) => p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1)
+        .toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    for (final pos in visible) {
+      final img = _stripImages[pos.index];
+      if (img != null) {
+        final data = await img.toByteData(format: ui.ImageByteFormat.png);
+        if (data != null) return data.buffer.asUint8List();
+      }
+    }
+    final fallback = _stripImages[widget.control.page];
+    if (fallback != null) {
+      final data = await fallback.toByteData(format: ui.ImageByteFormat.png);
+      return data?.buffer.asUint8List();
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -692,6 +877,7 @@ class _StripSurfaceState extends State<StripSurface> {
         if (open(point)) break;
       }
     };
+    widget.control.captureActivePagePng = _captureActivePng;
     auto();
   }
 
@@ -785,6 +971,8 @@ class _StripSurfaceState extends State<StripSurface> {
     positions.itemPositions.removeListener(report);
     widget.control.removeListener(jump);
     widget.control.onZoom = null;
+    widget.control.captureActivePagePng = null;
+    _stripImages.clear();
     super.dispose();
   }
 
@@ -818,6 +1006,12 @@ class _StripSurfaceState extends State<StripSurface> {
               crop: widget.crop,
               autoCrop: widget.autoCrop,
               decodeWidth: widget.decodeWidth,
+              onImageDecoded: (img) {
+                _stripImages[i] = img;
+                if (_stripImages.length > 16) {
+                  _stripImages.remove(_stripImages.keys.first);
+                }
+              },
               onReady: (height) {
                 widget.control.decoded(widget.urls[i]);
                 if (i == initialPage) restore(height);

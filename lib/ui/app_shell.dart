@@ -43,6 +43,7 @@ import 'reading_stats_page.dart';
 import 'room_home.dart';
 import 'source_browser.dart';
 import 'cabinet_shelf.dart';
+import 'sliver_handoff.dart';
 import 'materials.dart';
 import 'manxia_motion_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -564,6 +565,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   Widget _dock(List<int> ids) {
     final quality = widget.library.option<String>('quality', 'high') == 'high';
+    final surface = Theme.of(context).colorScheme.surface;
     final dock = BrowseNavigation(
       chrome: browseChrome,
       anchors: {0: shelfAnchor(widget.library)},
@@ -577,7 +579,34 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       haptics: widget.library.option<bool>('haptics', true),
       motion: widget.library.motion,
     );
-    return dock;
+    return Stack(
+      alignment: Alignment.bottomCenter,
+      children: [
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 88 + MediaQuery.viewPaddingOf(context).bottom,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    surface.withValues(alpha: 0),
+                    surface.withValues(alpha: .72),
+                    surface.withValues(alpha: .94),
+                  ],
+                  stops: const [0, .52, 1],
+                ),
+              ),
+            ),
+          ),
+        ),
+        dock,
+      ],
+    );
   }
 
   void openQueue() => Navigator.of(context).push<void>(
@@ -1312,25 +1341,29 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               ),
             ),
           )
-        else if (layout == 'cabinet')
-          CabinetShelf(
-            key: const ValueKey('cabinet-shelf'),
-            width: width,
-            books: visible,
-            library: library,
-            web: widget.web,
-            onOpen: open,
-          )
         else
-          ComicGrid(
-            key: const ValueKey('grid-shelf'),
-            sliver: true,
-            books: visible,
-            library: library,
-            web: widget.web,
-            onOpen: open,
-            onManage: showCoverActions,
-            minItemWidth: 108,
+          SliverHandoff(
+            identity: layout,
+            animate: widget.library.motion,
+            sliver: layout == 'cabinet'
+                ? CabinetShelf(
+                    key: const ValueKey('cabinet-shelf'),
+                    width: width,
+                    books: visible,
+                    library: library,
+                    web: widget.web,
+                    onOpen: open,
+                  )
+                : ComicGrid(
+                    key: const ValueKey('grid-shelf'),
+                    sliver: true,
+                    books: visible,
+                    library: library,
+                    web: widget.web,
+                    onOpen: open,
+                    onManage: showCoverActions,
+                    minItemWidth: 108,
+                  ),
           ),
       ],
     );

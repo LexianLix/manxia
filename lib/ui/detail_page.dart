@@ -66,6 +66,7 @@ class _DetailPageState extends State<DetailPage> {
   late Future<ComicDetail> detail = fetchDetail();
   String group = '连载';
   bool ascending = true;
+  bool chapterGrid = false;
   bool enteringReader = false;
   bool findingSource = false;
   Future<void> findAnotherSource() async {
@@ -545,38 +546,58 @@ class _DetailPageState extends State<DetailPage> {
                               if (target != null) 'chapter': target.title,
                               if (history != null) 'page': history.page + 1,
                             },
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       ListenableBuilder(
                         listenable: widget.library,
-                        builder: (context, _) => IconButton(
-                          key: const ValueKey('detail-collect'),
-                          tooltip: translate(
-                            widget.library.contains(comic) ? '已收藏' : '加入书架',
-                            Localizations.localeOf(context),
-                          ),
-                          onPressed: () => collectWithMotion(
-                            context,
-                            comic,
-                            widget.library,
-                            widget.web,
-                            origin: coverBounds(),
-                          ),
-                          icon: Icon(
-                            widget.library.contains(comic)
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_border_rounded,
-                            size: 24,
-                            color: widget.library.contains(comic)
-                                ? Theme.of(context).colorScheme.primary
-                                : null,
-                          ),
-                        ),
+                        builder: (context, _) {
+                          final collected = widget.library.contains(comic);
+                          return IconButton(
+                            key: const ValueKey('detail-collect'),
+                            tooltip: translate(
+                              collected ? '已收藏' : '加入书架',
+                              Localizations.localeOf(context),
+                            ),
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              collectWithMotion(
+                                context,
+                                comic,
+                                widget.library,
+                                widget.web,
+                                origin: coverBounds(),
+                              );
+                            },
+                            icon: AnimatedSwitcher(
+                              duration: RoomMotion.duration(
+                                context,
+                                RoomMotion.feedback,
+                              ),
+                              transitionBuilder: (child, anim) =>
+                                  ScaleTransition(scale: anim, child: child),
+                              child: Icon(
+                                collected
+                                    ? Icons.bookmark_rounded
+                                    : Icons.bookmark_border_rounded,
+                                key: ValueKey(collected),
+                                size: 24,
+                                color: collected
+                                    ? Theme.of(context).colorScheme.primary
+                                    : null,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -611,8 +632,8 @@ class _DetailPageState extends State<DetailPage> {
                                   opacity:
                                       Theme.of(context).brightness ==
                                           Brightness.dark
-                                      ? .55
-                                      : .24,
+                                      ? .62
+                                      : .34,
                                   child: CoverAtmosphere(
                                     url: coverComic.cover,
                                     web: widget.web,
@@ -979,6 +1000,21 @@ class _DetailPageState extends State<DetailPage> {
                                 ),
                               if (chapters.isNotEmpty)
                                 IconButton(
+                                  key: const ValueKey('detail-chapter-view'),
+                                  tooltip: chapterGrid ? '切换列表视图' : '切换紧凑网格',
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    setState(() => chapterGrid = !chapterGrid);
+                                  },
+                                  icon: Icon(
+                                    chapterGrid
+                                        ? Icons.view_agenda_outlined
+                                        : Icons.grid_view_rounded,
+                                    size: 19,
+                                  ),
+                                ),
+                              if (chapters.isNotEmpty)
+                                IconButton(
                                   tooltip: ascending ? '切换倒序' : '切换正序',
                                   onPressed: () =>
                                       setState(() => ascending = !ascending),
@@ -1015,7 +1051,7 @@ class _DetailPageState extends State<DetailPage> {
                     ),
                   ),
                   SliverHandoff(
-                    identity: (group, ascending, snapshot.data),
+                    identity: (group, ascending, chapterGrid, snapshot.data),
                     animate: widget.library.motion,
                     sliver: SliverPadding(
                       padding: EdgeInsets.fromLTRB(
@@ -1032,7 +1068,9 @@ class _DetailPageState extends State<DetailPage> {
                               ? const Color(0xff181A20)
                               : Colors.white;
                           const rowExtent = 56.0;
-                          final listExtent = ordered.length * rowExtent;
+                          final listExtent = chapterGrid
+                              ? ((ordered.length / 4).ceil() * 58.0)
+                              : ordered.length * rowExtent;
                           final trailing = ordered.isEmpty
                               ? 0.0
                               : math.max(
@@ -1043,6 +1081,87 @@ class _DetailPageState extends State<DetailPage> {
                                 );
                           return SliverMainAxisGroup(
                             slivers: [
+                              if (chapterGrid)
+                                SliverGrid(
+                                  gridDelegate:
+                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: compact ? 4 : 6,
+                                        mainAxisSpacing: 8,
+                                        crossAxisSpacing: 8,
+                                        childAspectRatio: 1.85,
+                                      ),
+                                  delegate: SliverChildBuilderDelegate((
+                                    context,
+                                    i,
+                                  ) {
+                                    final chapter = ordered[i];
+                                    final marked =
+                                        history?.chapterPath == chapter.path;
+                                    final isRead = widget.library.chapterRead(
+                                      comic,
+                                      chapter.path,
+                                    );
+                                    final number = ascending
+                                        ? i + 1
+                                        : ordered.length - i;
+                                    return Material(
+                                      key: ValueKey('grid-${chapter.path}'),
+                                      color: marked
+                                          ? scheme.primary
+                                          : cardBg,
+                                      borderRadius: BorderRadius.circular(12),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: InkWell(
+                                        onTap: () => read(
+                                          comic,
+                                          chapter,
+                                          visible.reversed.toList(),
+                                        ),
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: marked
+                                                  ? scheme.primary
+                                                  : scheme.onSurface.withValues(
+                                                      alpha: dark ? .10 : .07,
+                                                    ),
+                                              width: .8,
+                                            ),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            chapter.title.length <= 7
+                                                ? chapter.title
+                                                : '$number',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: marked
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w600,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                              color: marked
+                                                  ? Colors.white
+                                                  : isRead
+                                                  ? scheme.onSurfaceVariant
+                                                        .withValues(alpha: .52)
+                                                  : scheme.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }, childCount: ordered.length),
+                                )
+                              else
                               SliverList(
                                 delegate: SliverChildBuilderDelegate((
                                   context,

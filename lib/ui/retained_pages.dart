@@ -39,7 +39,7 @@ class _RetainedPagesState extends State<RetainedPages>
   int? dragTarget;
   double dragDistance = 0, dragFraction = 0, width = 390, direction = 1;
   final dragStarts = <int, (double, double)>{};
-  static const travel = 16.0;
+  static const travel = 48.0;
 
   (double, double) pose(int index) {
     if (dragging) {
@@ -217,9 +217,13 @@ class _RetainedPagesState extends State<RetainedPages>
                         ignoring: !current,
                         child: Transform.translate(
                           offset: Offset(dx, 0),
-                          child: Opacity(
-                            opacity: RoomMotion.contentOpacity(alpha),
-                            child: child!,
+                          child: Transform.scale(
+                            scale: .968 + .032 * alpha.clamp(0.0, 1.0),
+                            alignment: Alignment.center,
+                            child: Opacity(
+                              opacity: RoomMotion.contentOpacity(alpha),
+                              child: child!,
+                            ),
                           ),
                         ),
                       ),

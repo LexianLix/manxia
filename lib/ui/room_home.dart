@@ -7,6 +7,7 @@ import 'book_object.dart';
 import 'localized_text.dart';
 import 'manxia_motion_kit.dart';
 import 'room_design.dart';
+import 'room_motion.dart';
 
 /// Bright, crisp comic-reader Continue Reading strip (Bilibili Comics / Panels
 /// Light / Grain aesthetic): pure white elevated card in light mode, compact so
@@ -150,7 +151,15 @@ class RoomHome extends StatelessWidget {
     );
   }
 
-  Widget _continueReadingCard(BuildContext context, ReadingRecord record) {
+  Widget _continueReadingCard(BuildContext context, ReadingRecord record) =>
+      _TactilePressCard(
+        child: _buildContinueReadingCardBody(context, record),
+      );
+
+  Widget _buildContinueReadingCardBody(
+    BuildContext context,
+    ReadingRecord record,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
     final pct = (progress(record) * 100).round();
@@ -358,6 +367,39 @@ class RoomHome extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+class _TactilePressCard extends StatefulWidget {
+  const _TactilePressCard({required this.child});
+  final Widget child;
+  @override
+  State<_TactilePressCard> createState() => _TactilePressCardState();
+}
+
+class _TactilePressCardState extends State<_TactilePressCard> {
+  bool _down = false;
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return Listener(
+      onPointerDown: (_) {
+        if (!_down) setState(() => _down = true);
+      },
+      onPointerUp: (_) {
+        if (_down) setState(() => _down = false);
+      },
+      onPointerCancel: (_) {
+        if (_down) setState(() => _down = false);
+      },
+      child: AnimatedScale(
+        scale: _down && !reduced ? .975 : 1.0,
+        duration: RoomMotion.duration(context, RoomMotion.press),
+        curve: RoomMotion.ease,
+        child: widget.child,
       ),
     );
   }

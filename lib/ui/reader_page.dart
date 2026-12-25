@@ -24,6 +24,7 @@ import 'content_handoff.dart';
 import 'manxia_motion_kit.dart';
 import 'materials.dart';
 import 'ai_super_resolution.dart';
+import 'reader_optics.dart';
 import 'highlight_gallery_page.dart';
 import 'manga_translate_overlay.dart';
 import '../data/chapter_matching.dart';
@@ -177,11 +178,19 @@ class _ReaderPageState extends State<ReaderPage>
   int translateGeneration = 0;
   ChapterBatchCancelToken? batchTranslateCancel;
   ChapterBatchProgress? batchTranslateProgress;
+  String? preGuidedMode;
+  bool loupeEnabled = false;
+  bool superResBypass = false;
 
   bool get doublePageShift => options['doublePageShift'] != false;
   bool get bookGutter => options['bookGutter'] != false;
 
   bool get guidedView => options['guidedView'] == true && mode != 'strip';
+
+  ReaderVisualFilter get visualFilter => ReaderVisualFilter.fromId(
+    options['visualFilter'] ??
+        widget.library.option<String>('visualFilter', 'original'),
+  );
 
   SuperResMode get superResMode => SuperResMode.fromId(
     options['superResMode'] ??
@@ -752,6 +761,47 @@ class _ReaderPageState extends State<ReaderPage>
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      const Spacer(),
+                      if (currentMode != SuperResMode.off)
+                        Listener(
+                          onPointerDown: (_) {
+                            HapticFeedback.selectionClick();
+                            setState(() => superResBypass = true);
+                            update(() {});
+                          },
+                          onPointerUp: (_) {
+                            setState(() => superResBypass = false);
+                            update(() {});
+                          },
+                          onPointerCancel: (_) {
+                            setState(() => superResBypass = false);
+                            update(() {});
+                          },
+                          child: AnimatedContainer(
+                            duration: RoomMotion.press,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: superResBypass
+                                  ? readerTheme.colorScheme.primary
+                                  : readerTheme.colorScheme.onSurface
+                                        .withValues(alpha: .08),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: LocalizedText(
+                              superResBypass ? '原画对比中' : '按住对比原画',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: superResBypass
+                                    ? Colors.white
+                                    : readerTheme.colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -815,6 +865,88 @@ class _ReaderPageState extends State<ReaderPage>
                       },
                     ),
                   ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    ).whenComplete(() {
+      if (superResBypass && mounted) setState(() => superResBypass = false);
+      if (mounted) armChromeTimer();
+    });
+  }
+
+  void openVisualFilterPicker() {
+    chromeTimer?.cancel();
+    showReaderSheet<void>(
+      (c) => StatefulBuilder(
+        builder: (c, update) {
+          final current = visualFilter;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 22, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.palette_outlined,
+                        color: readerTheme.colorScheme.primary,
+                        size: 21,
+                      ),
+                      const SizedBox(width: 8),
+                      const LocalizedText(
+                        '漫画纸感与光学滤镜',
+                        style: TextStyle(
+                          fontFamily: 'ArchiveSerif',
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  LocalizedText(
+                    '单通道 GPU 实时调色，兼顾实体单行本纸感与深夜关灯护眼体验。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: readerTheme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  for (final f in ReaderVisualFilter.values)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      selected: current == f,
+                      leading: Icon(
+                        current == f ? Icons.check_circle_rounded : f.icon,
+                      ),
+                      title: LocalizedText(
+                        f.label,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: LocalizedText(
+                        f.description,
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => options['visualFilter'] = f.id);
+                        widget.library.setReaderOption(
+                          widget.comic,
+                          'visualFilter',
+                          f.id,
+                        );
+                        widget.library.setOption('visualFilter', f.id);
+                        update(() {});
+                      },
+                    ),
                 ],
               ),
             ),
@@ -2491,8 +2623,21 @@ class _ReaderPageState extends State<ReaderPage>
                         HapticFeedback.selectionClick();
                         final next = !(options['guidedView'] == true);
                         setState(() {
-                          if (next && mode == 'strip') options['mode'] = 'page';
-                          options['guidedView'] = next;
+                          if (next) {
+                            if (mode == 'strip') {
+                              preGuidedMode = 'strip';
+                              options['mode'] = 'page';
+                            }
+                            options['guidedView'] = true;
+                            controls = false;
+                            loupeEnabled = false;
+                          } else {
+                            options['guidedView'] = false;
+                            if (preGuidedMode != null) {
+                              options['mode'] = preGuidedMode;
+                              preGuidedMode = null;
+                            }
+                          }
                         });
                         widget.library.setReaderOption(
                           widget.comic,
@@ -2505,8 +2650,44 @@ class _ReaderPageState extends State<ReaderPage>
                           showIsland(
                             const ManxiaIslandNotice(
                               icon: Icons.crop_free_rounded,
-                              title: '分镜聚焦模式已开启',
-                              subtitle: '轻点翻页将按分镜格丝滑推拉放大',
+                              title: '分镜聚焦 2.0 已开启',
+                              subtitle: '轻点或左右滑切格 · 双击切全页预览',
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 7),
+                    _quickToolPill(
+                      key: const ValueKey('reader-visual-filter'),
+                      active: visualFilter != ReaderVisualFilter.original,
+                      activeColor: const Color(0xffB45309),
+                      icon: visualFilter.icon,
+                      label: visualFilter == ReaderVisualFilter.original
+                          ? '纸感滤镜'
+                          : visualFilter.label,
+                      onTap: openVisualFilterPicker,
+                    ),
+                    const SizedBox(width: 7),
+                    _quickToolPill(
+                      key: const ValueKey('reader-loupe'),
+                      active: loupeEnabled,
+                      activeColor: const Color(0xff0F766E),
+                      icon: Icons.search_rounded,
+                      label: loupeEnabled ? '放大镜中' : '放大镜',
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        final next = !loupeEnabled;
+                        setState(() {
+                          loupeEnabled = next;
+                          if (next) controls = false;
+                        });
+                        if (next) {
+                          showIsland(
+                            const ManxiaIslandNotice(
+                              icon: Icons.search_rounded,
+                              title: '2.4× 局部高清放大镜已开启',
+                              subtitle: '按住画面拖动查看细节与小字，再点底栏关闭',
                             ),
                           );
                         }
@@ -2798,24 +2979,42 @@ class _ReaderPageState extends State<ReaderPage>
                     fit: StackFit.expand,
                     children: [
                       Positioned.fill(
-                        child: SuperResScope(
-                          mode: superResMode,
-                          strength: superResStrength,
-                          child: PageTranslationScope(
-                            visible: showTranslation,
-                            displayMode: translatorConfig.displayMode,
-                            results: MangaTranslatorService.instance
-                                .resultsForLanguage(
-                                  translatorConfig.targetLang,
+                        child: ReaderLoupeOverlay(
+                          enabled: loupeEnabled,
+                          child: ReaderVisualFilterBox(
+                            filter: visualFilter,
+                            child: SuperResScope(
+                              mode: superResMode,
+                              strength: superResStrength,
+                              bypass: superResBypass,
+                              child: PageTranslationScope(
+                                visible: showTranslation,
+                                displayMode: translatorConfig.displayMode,
+                                results: MangaTranslatorService.instance
+                                    .resultsForLanguage(
+                                      translatorConfig.targetLang,
+                                    ),
+                                onInspect: (b) => setState(
+                                  () => inspectedBubble =
+                                      inspectedBubble == b ? null : b,
                                 ),
-                            onInspect: (b) => setState(
-                              () => inspectedBubble =
-                                  inspectedBubble == b ? null : b,
+                                child: chapterSurfaces(),
+                              ),
                             ),
-                            child: chapterSurfaces(),
                           ),
                         ),
                       ),
+                      if (guidedView)
+                        Positioned.fill(
+                          child: ValueListenableBuilder<Rect?>(
+                            valueListenable: command.activePanelRect,
+                            builder: (context, rect, _) =>
+                                PanelSpotlightOverlay(
+                                  viewportRect: rect,
+                                  accentColor: readerTheme.colorScheme.primary,
+                                ),
+                          ),
+                        ),
                       if (showTranslation &&
                           ((translatorConfig.displayMode == 'panel' &&
                                   currentTranslation != null &&
@@ -2861,33 +3060,138 @@ class _ReaderPageState extends State<ReaderPage>
                       if (guidedView)
                         Positioned(
                           left: 12,
-                          bottom: 8,
+                          bottom: 10,
                           child: ValueListenableBuilder<
-                              ({int current, int total})?>(
+                              ({int current, int total, bool detected})?>(
                             valueListenable: command.panelStatus,
                             builder: (context, status, _) {
-                              if (status == null || controls) {
-                                return const SizedBox.shrink();
-                              }
+                              if (controls) return const SizedBox.shrink();
                               return Container(
+                                key: const ValueKey('reader-guided-bar'),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 3.5,
+                                  horizontal: 6,
+                                  vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: .58),
+                                  color: Colors.black.withValues(alpha: .72),
                                   borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  '分镜 ${status.current} / ${status.total}',
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: .16),
+                                    width: .7,
                                   ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        turn(-1);
+                                      },
+                                      child: const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                          vertical: 3,
+                                        ),
+                                        child: Icon(
+                                          Icons.chevron_left_rounded,
+                                          size: 16,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        if (status != null) {
+                                          command.onResetPanel?.call();
+                                        } else {
+                                          command.onStepPanel?.call(1);
+                                        }
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 3,
+                                        ),
+                                        child: Text(
+                                          status == null
+                                              ? '全页 · 点此进入分镜'
+                                              : '分镜 ${status.current}/${status.total}${status.detected ? ' · 智能' : ' · 分区'}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        turn(1);
+                                      },
+                                      child: const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                          vertical: 3,
+                                        ),
+                                        child: Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 16,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               );
                             },
+                          ),
+                        ),
+                      if (loupeEnabled && !controls)
+                        Positioned(
+                          right: 12,
+                          bottom: 28,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => loupeEnabled = false);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xff0F766E)
+                                    .withValues(alpha: .90),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.search_off_rounded,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    '退出放大镜',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       AnimatedPositioned(

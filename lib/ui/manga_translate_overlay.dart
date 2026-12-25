@@ -145,12 +145,20 @@ class PageBubbleLayer extends StatelessWidget {
       top: top,
       width: bw,
       height: bh,
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onInspect?.call(bubble);
-        },
-        child: Container(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 200),
+        curve: const Cubic(.16, 1, .3, 1),
+        builder: (_, t, child) => Opacity(
+          opacity: t,
+          child: Transform.scale(scale: .94 + .06 * t, child: child),
+        ),
+        child: GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onInspect?.call(bubble);
+          },
+          child: Container(
           padding: EdgeInsets.symmetric(
             horizontal: vertical ? 4 : 6,
             vertical: 4,
@@ -189,6 +197,7 @@ class PageBubbleLayer extends StatelessWidget {
                     ),
                   ),
           ),
+        ),
         ),
       ),
     );

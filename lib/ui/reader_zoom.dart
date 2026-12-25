@@ -3,8 +3,10 @@ import 'room_motion.dart';
 
 class ReaderZoomAnimation {
   ReaderZoomAnimation(TickerProvider vsync, this.viewport) {
-    clock = AnimationController(vsync: vsync, duration: RoomMotion.feedback)
-      ..addListener(
+    clock = AnimationController(
+      vsync: vsync,
+      duration: const Duration(milliseconds: 360),
+    )..addListener(
         () => viewport.value = Matrix4Tween(
           begin: from,
           end: target,
@@ -22,8 +24,13 @@ class ReaderZoomAnimation {
     }
   }
 
-  void animate(Matrix4 value, bool reduced) {
+  void animate(
+    Matrix4 value,
+    bool reduced, {
+    Duration duration = const Duration(milliseconds: 360),
+  }) {
     clock.stop();
+    clock.duration = duration;
     from = Matrix4.copy(viewport.value);
     target = value;
     if (reduced) {

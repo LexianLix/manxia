@@ -347,9 +347,10 @@ class _FrostedNavigationState extends State<FrostedNavigation>
                               child: RepaintBoundary(
                                 child: MilkGlass(
                                   radius: 28,
+                                  role: GlassRole.floating,
                                   high: widget.highQuality,
-                                  blurSigma: 16,
-                                  tintOpacity: dark ? .30 : .18,
+                                  blurSigma: 18,
+                                  tintOpacity: dark ? .88 : .93,
                                   shadow: true,
                                   child: const SizedBox.expand(),
                                 ),
@@ -509,16 +510,19 @@ class _FrostedNavigationState extends State<FrostedNavigation>
                       children: [
                         Positioned(
                           top: iconY - 11,
-                          child: DestinationMotionIcon(
-                            key: ValueKey('navigation-icon-${item.id}'),
-                            destination: item,
-                            selected: widget.selectedIndex == index,
-                            reduced: reduced,
-                            color: Color.lerp(
-                              scheme.onSurface.withValues(alpha: .58),
-                              scheme.primary,
-                              focus,
-                            )!,
+                          child: Transform.scale(
+                            scale: reduced ? 1.0 : 1.0 + .08 * focus,
+                            child: DestinationMotionIcon(
+                              key: ValueKey('navigation-icon-${item.id}'),
+                              destination: item,
+                              selected: widget.selectedIndex == index,
+                              reduced: reduced,
+                              color: Color.lerp(
+                                scheme.onSurface.withValues(alpha: .58),
+                                scheme.primary,
+                                focus,
+                              )!,
+                            ),
                           ),
                         ),
                         if (!compactLabels)
